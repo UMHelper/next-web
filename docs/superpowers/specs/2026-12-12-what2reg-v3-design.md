@@ -105,12 +105,13 @@ Rules:
 
 ### 6.2 Current term
 
-- The root layout reads `getAppConfig()` and passes `{ year, sem }` to `TimetablePlannerProvider`.
-- `plannerCurrentTerm()` and `NEXT_PUBLIC_CURRENT_YEAR` / `NEXT_PUBLIC_CURRENT_SEM` are removed. These consumers read the provided term:
+- `GET /api/timetable/plans` reads `getAppConfig()` and returns `currentTerm` with the plan list. With no `year` parameter it lists that term. The planner caches the term in its local store. The term is not read in the root layout, because statically generated pages would freeze it at build time.
+- `plannerCurrentTerm()` and `NEXT_PUBLIC_CURRENT_YEAR` / `NEXT_PUBLIC_CURRENT_SEM` are removed. These consumers read the planner's term:
   - `app/timetable/page.tsx`
   - `components/timetable/planner-provider.tsx`
   - `components/timetable/planner-sidebar.tsx`
   - `components/timetable-schedule-card.tsx`
+  - `components/assistant/use-timetable-context.tsx`
 - The active plan is the plan for that term. The fallback to `Object.values(store.plans)[0]` is removed.
 - A term rollover is an admin change to `app_config`; no rebuild.
 
