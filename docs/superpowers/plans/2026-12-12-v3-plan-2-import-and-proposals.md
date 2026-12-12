@@ -871,7 +871,7 @@ git commit -m "feat(timetable): add the authenticated import resolve endpoint"
 ```ts
 export const IMPORT_MODES: readonly ["replace", "merge", "new_plan"];
 export type ImportMode = (typeof IMPORT_MODES)[number];
-export const UNRESOLVED_REASONS: readonly ["not_offered", "duplicate_course", "not_found"];
+export const UNRESOLVED_REASONS: readonly ["not_offered", "duplicate_course", "not_found", "not_in_plan"];
 export type UnresolvedReason = (typeof UNRESOLVED_REASONS)[number];
 export type UnresolvedItem = { label: string; reason: UnresolvedReason };
 export type ProposalOperation =
@@ -1077,7 +1077,7 @@ import {
 export const IMPORT_MODES = ["replace", "merge", "new_plan"] as const;
 export type ImportMode = (typeof IMPORT_MODES)[number];
 
-export const UNRESOLVED_REASONS = ["not_offered", "duplicate_course", "not_found"] as const;
+export const UNRESOLVED_REASONS = ["not_offered", "duplicate_course", "not_found", "not_in_plan"] as const;
 export type UnresolvedReason = (typeof UNRESOLVED_REASONS)[number];
 export type UnresolvedItem = { label: string; reason: UnresolvedReason };
 
@@ -1447,6 +1447,7 @@ Card statuses and their text (the footer line has `role="status"`):
 | Status | When | Text | Actions |
 |---|---|---|---|
 | `loading` | planner not ready or term unknown | Loading your timetable… | none |
+| `empty_import` | an import with no sections offered this term (never offers Replace on an empty list) | None of these sections are offered this term. | none |
 | `pending` | live plan version equals `baseVersion` and the diff changes something | Nothing changes until you approve. | Approve, Reject |
 | `unchanged` | the diff changes nothing | Your timetable already matches this. | none |
 | `stale` | the diff changes something but the plan version differs | Your plan changed. Ask again. | none |
@@ -1674,6 +1675,20 @@ describe("ProposalCard", () => {
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
   });
 
+  it("never offers to empty the plan when nothing could be imported", () => {
+    const value = planner({ activePlan: plan([A, B]) });
+    render(
+      <ProposalCard
+        proposal={{ ...importOf([A, B], []), unresolved: [{ label: "ECON1001-003", reason: "not_offered" }] }}
+      />,
+    );
+    expect(status()).toBe("None of these sections are offered this term.");
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByText(/^Leaving/)).toBeNull();
+    expect(value.setPlanSections).not.toHaveBeenCalled();
+  });
+
   it("lists what could not be included and sections without meeting times", () => {
     planner({ activePlan: undefined });
     const noTimes = normalizePlanSection({ code: "GEND1001", prof: "WONG", section: "001", schedules: [] });
@@ -1723,6 +1738,7 @@ import { PLANNER_TERM_UNAVAILABLE } from "@/lib/timetable/store";
 
 type CardStatus =
   | "loading"
+  | "empty_import"
   | "pending"
   | "unchanged"
   | "stale"
@@ -1749,10 +1765,12 @@ const UNRESOLVED_TEXT: Record<UnresolvedReason, string> = {
   not_offered: "not offered this term",
   duplicate_course: "skipped, one section per course",
   not_found: "not found this term",
+  not_in_plan: "not in your plan",
 };
 
 const STATUS_TEXT: Record<Exclude<CardStatus, "saved">, string> = {
   loading: "Loading your timetable…",
+  empty_import: "None of these sections are offered this term.",
   pending: "Nothing changes until you approve.",
   unchanged: "Your timetable already matches this.",
   stale: "Your plan changed. Ask again.",
@@ -1810,7 +1828,10 @@ export default function ProposalCard({
 
   const baseSections = useMemo(() => activePlan?.payload.sections ?? [], [activePlan]);
   const isImport = proposal.operations.some((operation) => operation.type === "import");
-  const canChooseMode = isImport && baseSections.length > 0;
+  const emptyImport =
+    isImport &&
+    proposal.operations.every((operation) => operation.type !== "import" || operation.sections.length === 0);
+  const canChooseMode = isImport && !emptyImport && baseSections.length > 0;
   const effectiveMode: ImportMode = canChooseMode ? mode : "replace";
   const computed = useMemo(
     () => computeProposal(baseSections, proposal.operations, effectiveMode),
@@ -1825,6 +1846,7 @@ export default function ProposalCard({
       return store.outbox.some((mutation) => mutation.clientRef === approved.clientRef) ? "saving" : "saved";
     }
     if (rejected) return "rejected";
+    if (emptyImport) return "empty_import";
     if (loadState !== "ready" || !currentTerm) return "loading";
     if (computed.status === "too_many_sections") return "too_many";
     if (!computed.changed) return "unchanged";
@@ -1832,7 +1854,7 @@ export default function ProposalCard({
     return "pending";
   })();
 
-  const shown = approved?.snapshot ?? (computed.status === "ready" ? computed : null);
+  const shown = approved?.snapshot ?? (!emptyImport && computed.status === "ready" ? computed : null);
   const addedKeys = useMemo(
     () => new Set(shown?.sections.filter((item) => item.change === "added").map((item) => item.key) ?? []),
     [shown],

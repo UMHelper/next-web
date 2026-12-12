@@ -1616,6 +1616,13 @@ In `tests/assistant/timetable-context.test.ts`, delete the `plannerCurrentTerm` 
 const currentTerm = () => ({ year: 2026, sem: 1 });
 ```
 
+Four more files import the deleted helper. In each, delete the `import { plannerCurrentTerm } from "@/lib/timetable/current-term";` line and replace every `plannerCurrentTerm()` call with `{ year: 2026, sem: 1 }`:
+
+- `tests/components/assistant-panel.test.tsx` (lines 143 and 170)
+- `tests/assistant/agent.test.ts` (lines 255, 277, 282 and 312)
+- `evals/assistant/discovery-fixture.ts` (line 749)
+- `evals/assistant/timetable-fixture.ts` (`timetablePayload`)
+
 - [ ] **Step 7: Give test mocks of the planner a term**
 
 Run: `rg -n "useTimetablePlanner|createPlan: h\\.mutate" tests/components/assistant-*.tsx tests/components/add-to-timetable.test.tsx tests/components/planner-sidebar.test.tsx tests/components/floating-planner.test.tsx`
@@ -1628,18 +1635,18 @@ In each mocked planner value that the assistant context hook reads (at least `te
 
 - [ ] **Step 8: Confirm nothing reads the old term**
 
-Run: `rg -n "NEXT_PUBLIC_CURRENT_|plannerCurrentTerm" app components lib tests .env.example`
+Run: `rg -n "NEXT_PUBLIC_CURRENT_|plannerCurrentTerm|timetable/current-term" app components lib tests evals .env.example`
 Expected: no output.
 
 - [ ] **Step 9: Run the affected suites**
 
-Run: `npx vitest run tests/components tests/assistant/timetable-context.test.ts`
-Expected: PASS.
+Run: `npx vitest run tests/components tests/assistant/timetable-context.test.ts tests/assistant/agent.test.ts && npx tsc --noEmit`
+Expected: PASS, and no type errors (the eval fixtures are type-checked, not run).
 
 - [ ] **Step 10: Commit**
 
 ```bash
-git add -A app/timetable/page.tsx components/timetable/planner-sidebar.tsx components/timetable-schedule-card.tsx components/assistant/use-timetable-context.tsx lib/timetable/current-term.ts .env.example tests
+git add -A app/timetable/page.tsx components/timetable/planner-sidebar.tsx components/timetable-schedule-card.tsx components/assistant/use-timetable-context.tsx lib/timetable/current-term.ts .env.example tests evals
 git commit -m "refactor(timetable): drop the build-time term from the planner"
 ```
 
