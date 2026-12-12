@@ -353,6 +353,8 @@ git commit -m "feat(timetable): store and analyse weekend meetings"
 - Create: `lib/timetable/plan-section-builder.ts`
 - Modify: `lib/assistant/discovery/sections.ts`
 - Modify: `lib/assistant/timetable-candidates.ts`
+- Modify: `lib/assistant/timetable-preview.ts` (weekday schemas)
+- Modify: `lib/assistant/check-plan-conflicts.ts` (weekday schema)
 - Test: `tests/timetable-plan-section-builder.test.ts` (create), `tests/assistant/discovery-sections.test.ts:77-85`, `tests/assistant/discovery.test.ts:198-216`, `tests/assistant/timetable-preview.test.ts:140-150`, `tests/assistant/check-plan-conflicts.test.ts:217-235`
 
 **Interfaces:**
@@ -510,12 +512,15 @@ In `tests/assistant/timetable-preview.test.ts`, replace the test `"marks weekend
       deps(),
     );
     expect(result).toMatchObject({ status: "ready", partial: [] });
+    expect(timetablePreviewResultSchema.safeParse(result).success).toBe(true);
     if (result.status !== "ready") return;
-    expect(result.facts.week.find((day) => day.day === "SAT")?.meetings).toEqual([
+    expect(result.facts.week?.find((day) => day.day === "SAT")?.meetings).toEqual([
       "MATH1010-003 09:00-12:00",
     ]);
   });
 ```
+
+Add `timetablePreviewResultSchema` to that file's import from `@/lib/assistant/timetable-preview`.
 
 In `tests/assistant/check-plan-conflicts.test.ts`, replace the test `"never calls a weekend-only section conflict-free"` with:
 
@@ -544,9 +549,28 @@ In `tests/assistant/check-plan-conflicts.test.ts`, replace the test `"never call
 - [ ] **Step 6: Run them to see them fail**
 
 Run: `npx vitest run tests/assistant/discovery-sections.test.ts tests/assistant/timetable-preview.test.ts tests/assistant/check-plan-conflicts.test.ts tests/assistant/discovery.test.ts`
-Expected: the discovery-sections test fails (`meetingsComplete` is `false`, `planSection.schedules` is empty). The preview and conflict tests may already pass, because `normalizeSchedule` accepts Saturday after Task 2.
+Expected: the discovery-sections test fails (`meetingsComplete` is `false`, `planSection.schedules` is empty). The preview test fails on the schema assertion, because the preview result schema only allows Monday–Friday. The conflict test may already pass.
 
-- [ ] **Step 7: Use the builder in discovery**
+- [ ] **Step 7: Widen the assistant result schemas**
+
+These schemas validate tool results before the chat renders them; a weekday they reject makes the whole result "malformed", and `tsc` does not catch it.
+
+In `lib/assistant/timetable-preview.ts`:
+- Add `WEEKDAYS` to the import from `@/lib/timetable/schema`.
+- Replace `const weekdaySchema = z.enum(["MON", "TUE", "WED", "THU", "FRI"]);` with `const weekdaySchema = z.enum(WEEKDAYS);`.
+- In `timetablePreviewResultSchema`, replace `day: z.enum(["MON", "TUE", "WED", "THU", "FRI"]),` with `day: weekdaySchema,`.
+- Delete `const WEEKDAYS: Weekday[] = ["MON", "TUE", "WED", "THU", "FRI"];` (the loop in `focusDayForPreview` now uses the imported list).
+
+In `lib/assistant/check-plan-conflicts.ts`:
+- Add `WEEKDAYS` to the import from `@/lib/timetable/schema`.
+- In `sectionConflictSchema`, replace `day: z.enum(["MON", "TUE", "WED", "THU", "FRI"])` with `day: z.enum(WEEKDAYS)`.
+
+Then confirm no Monday–Friday-only list is left outside the files Task 4 replaces:
+
+Run: `rg -n '"THU", "FRI"\]' lib components`
+Expected: only `components/timetable/week-grid.tsx` and `components/assistant/timetable-preview-tool-render.tsx` (Task 4).
+
+- [ ] **Step 8: Use the builder in discovery**
 
 In `lib/assistant/discovery/sections.ts`:
 
@@ -597,7 +621,7 @@ Replace the `const planSection = normalizePlanSection({ ... });` block with:
   });
 ```
 
-- [ ] **Step 8: Use the builder in preview candidates**
+- [ ] **Step 9: Use the builder in preview candidates**
 
 In `lib/assistant/timetable-candidates.ts`, replace the schema import (lines 4–9) with:
 
@@ -635,15 +659,15 @@ const toCandidateOption = (
 };
 ```
 
-- [ ] **Step 9: Run the assistant suites**
+- [ ] **Step 10: Run the assistant suites**
 
 Run: `npx vitest run tests/timetable-plan-section-builder.test.ts tests/assistant`
 Expected: PASS. If `check-plan-conflicts` reports `fit: "incomplete"`, print `result` and confirm the state is `readyState(completeFixturePlan)`; the full fixture includes `GEND1001`, which has no times.
 
-- [ ] **Step 10: Commit**
+- [ ] **Step 11: Commit**
 
 ```bash
-git add lib/timetable/plan-section-builder.ts lib/assistant/discovery/sections.ts lib/assistant/timetable-candidates.ts tests/timetable-plan-section-builder.test.ts tests/assistant/discovery-sections.test.ts tests/assistant/discovery.test.ts tests/assistant/timetable-preview.test.ts tests/assistant/check-plan-conflicts.test.ts
+git add lib/timetable/plan-section-builder.ts lib/assistant/discovery/sections.ts lib/assistant/timetable-candidates.ts lib/assistant/timetable-preview.ts lib/assistant/check-plan-conflicts.ts tests/timetable-plan-section-builder.test.ts tests/assistant/discovery-sections.test.ts tests/assistant/discovery.test.ts tests/assistant/timetable-preview.test.ts tests/assistant/check-plan-conflicts.test.ts
 git commit -m "refactor(timetable): share one catalog-to-plan section builder"
 ```
 
