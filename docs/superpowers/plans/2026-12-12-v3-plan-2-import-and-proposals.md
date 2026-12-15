@@ -1456,6 +1456,7 @@ Card statuses and their text (the footer line has `role="status"`):
 | `saving` | approved; outbox has a mutation for the plan | Saving… | none |
 | `saved_local` | approved; plan sync state `offline` or `error` | Saved on this device. It will sync when the connection is back. | none |
 | `sync_conflict` | approved; plan sync state `conflict` | This plan was changed somewhere else. Choose which version to keep. | Keep this version, Use the other version |
+| `discarded` | approved; the student chose Use the other version, and the plan is no longer in conflict | Not applied. You kept the other version. | none |
 | `saved` | approved; nothing queued | Saved to {plan name}. | none |
 
 Approve writes into the active plan. If there is no active plan, or the mode is New plan, it first calls `createPlan` (`"我的课表"` when there is no plan, `"{active name} (SI WEB)"` for New plan); `null` shows `toast.error(PLANNER_TERM_UNAVAILABLE)` and writes nothing. After approval the card shows the approved diff, not a recomputed one.

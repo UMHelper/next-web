@@ -199,6 +199,36 @@ describe("ProposalCard", () => {
     expect(conflicted.resolveConflict).toHaveBeenCalledWith("plan-1", "keepLocal");
   });
 
+  it("shows discarded when the student uses the other version", async () => {
+    planner();
+    const proposal = edit([A], [{ type: "add", section: D }]);
+    const { rerender } = render(<ProposalCard proposal={proposal} />);
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+
+    const conflicted = planner({
+      store: {
+        ...createEmptyStore(),
+        plans: { "plan-1": { ...plan([A, D]), syncState: "conflict" } },
+      },
+    });
+    rerender(<ProposalCard proposal={proposal} />);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Use the other version" }));
+    expect(conflicted.resolveConflict).toHaveBeenCalledWith("plan-1", "useServer");
+
+    planner({
+      store: {
+        ...createEmptyStore(),
+        plans: { "plan-1": plan([A, D]) },
+      },
+    });
+    rerender(<ProposalCard proposal={proposal} />);
+
+    expect(status()).toBe("Not applied. You kept the other version.");
+    expect(screen.queryByText(/^Saved to/)).toBeNull();
+    expect(screen.queryByText(/^Adding/)).toBeNull();
+  });
+
   it("waits for the planner before offering approval", () => {
     planner({ loadState: "loading" });
     render(<ProposalCard proposal={edit([A], [{ type: "add", section: D }])} />);

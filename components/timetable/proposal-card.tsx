@@ -31,6 +31,7 @@ type CardStatus =
   | "saving"
   | "saved_local"
   | "sync_conflict"
+  | "discarded"
   | "saved";
 
 const MODE_LABELS: Record<ImportMode, string> = {
@@ -63,6 +64,7 @@ const STATUS_TEXT: Record<Exclude<CardStatus, "saved">, string> = {
   saving: "Saving…",
   saved_local: "Saved on this device. It will sync when the connection is back.",
   sync_conflict: "This plan was changed somewhere else. Choose which version to keep.",
+  discarded: "Not applied. You kept the other version.",
 };
 
 function SectionGroup({
@@ -109,6 +111,7 @@ export default function ProposalCard({
   const [mode, setMode] = useState<ImportMode>("replace");
   const [approved, setApproved] = useState<{ clientRef: string; snapshot: ReadyProposal } | null>(null);
   const [rejected, setRejected] = useState(false);
+  const [discarded, setDiscarded] = useState(false);
 
   const baseSections = useMemo(() => activePlan?.payload.sections ?? [], [activePlan]);
   const isImport = proposal.operations.some((operation) => operation.type === "import");
@@ -126,6 +129,7 @@ export default function ProposalCard({
   const status: CardStatus = (() => {
     if (approved) {
       if (targetPlan?.syncState === "conflict") return "sync_conflict";
+      if (discarded) return "discarded";
       if (targetPlan?.syncState === "offline" || targetPlan?.syncState === "error") return "saved_local";
       return store.outbox.some((mutation) => mutation.clientRef === approved.clientRef) ? "saving" : "saved";
     }
@@ -138,7 +142,9 @@ export default function ProposalCard({
     return "pending";
   })();
 
-  const shown = approved?.snapshot ?? (!emptyImport && computed.status === "ready" ? computed : null);
+  const shown = discarded
+    ? null
+    : (approved?.snapshot ?? (!emptyImport && computed.status === "ready" ? computed : null));
   const addedKeys = useMemo(
     () => new Set(shown?.sections.filter((item) => item.change === "added").map((item) => item.key) ?? []),
     [shown],
@@ -270,7 +276,18 @@ export default function ProposalCard({
             <Button size="sm" onClick={() => void resolveConflict(approved.clientRef, "keepLocal")}>
               Keep this version
             </Button>
-            <Button size="sm" variant="outline" onClick={() => void resolveConflict(approved.clientRef, "useServer")}>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={async () => {
+                try {
+                  await resolveConflict(approved.clientRef, "useServer");
+                  setDiscarded(true);
+                } catch {
+                  toast.error("Couldn't load the other version. Try again.");
+                }
+              }}
+            >
               Use the other version
             </Button>
           </div>
