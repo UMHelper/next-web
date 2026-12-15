@@ -214,9 +214,9 @@ describe("runCheckPlanConflicts", () => {
     expect(result.sections.map((entry) => entry.section)).toEqual(["001", "002", "003"]);
   });
 
-  it("never calls a weekend-only section conflict-free", async () => {
+  it("checks a weekend-only section like any other", async () => {
     const result = await runCheckPlanConflicts(
-      readyState(),
+      readyState(completeFixturePlan),
       { code: "MATH1010", instructor: "HO SIU MING", section: "003" },
       deps(),
     );
@@ -225,10 +225,10 @@ describe("runCheckPlanConflicts", () => {
       sections: [
         {
           section: "003",
-          complete: false,
+          complete: true,
           meetings: ["SAT 09:00-12:00 E22-3001"],
           conflicts: [],
-          fit: "incomplete",
+          fit: "verified_no_clash",
         },
       ],
     });

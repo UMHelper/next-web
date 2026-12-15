@@ -137,17 +137,18 @@ describe("runPreviewTimetable", () => {
     );
   });
 
-  it("marks weekend catalog meetings as partial", async () => {
+  it("includes weekend catalog meetings in the preview", async () => {
     const result = await runPreviewTimetable(
       readyState(),
       { add: [{ code: "MATH1010", instructor: "HO SIU MING", section: "003" }] },
       deps(),
     );
-    expect(result).toMatchObject({
-      status: "ready",
-      partial: ["MATH1010-003"],
-      facts: { complete: false },
-    });
+    expect(result).toMatchObject({ status: "ready", partial: [] });
+    expect(timetablePreviewResultSchema.safeParse(result).success).toBe(true);
+    if (result.status !== "ready") return;
+    expect(result.facts.week?.find((day) => day.day === "SAT")?.meetings).toEqual([
+      "MATH1010-003 09:00-12:00",
+    ]);
   });
 
   it("previews additions alone when there is no saved plan", async () => {

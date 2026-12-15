@@ -73,7 +73,7 @@ describe("buildSectionCandidates meeting parsing", () => {
     expect(candidate?.meetingsComplete).toBe(false);
   });
 
-  it("keeps Saturday meetings but marks the section incomplete for the planner", () => {
+  it("keeps Saturday meetings in the plan section", () => {
     const discoveryPool = pool({
       instructorRows: [pwcRow({ pwcId: 1, courseCode: "GEST1000" })],
       offers: [offer(1, "001", ["SAT 10:00-11:15"])],
@@ -81,7 +81,10 @@ describe("buildSectionCandidates meeting parsing", () => {
 
     const [candidate] = buildSectionCandidates(discoveryPool);
     expect(candidate?.meetings).toEqual([{ day: "SAT", start: "10:00", end: "11:15" }]);
-    expect(candidate?.meetingsComplete).toBe(false);
+    expect(candidate?.meetingsComplete).toBe(true);
+    expect(candidate?.planSection.schedules).toEqual([
+      { date: "SAT", time: "10:00-11:15", location: "" },
+    ]);
   });
 
   it("zero-pads single-digit hour times", () => {

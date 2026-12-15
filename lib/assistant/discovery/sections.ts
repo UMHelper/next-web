@@ -1,12 +1,8 @@
 import type { Meeting } from "@/lib/assistant/discovery/constraints";
 import type { DiscoveryPool, PoolInstructorRow, PoolOffer } from "@/lib/assistant/discovery/pool";
 import { parseSectionTimeRange, parseWeekday } from "@/lib/mcp/parse-section-schedule";
-import {
-  normalizeCourseCode,
-  normalizePlanSection,
-  normalizeSection,
-  type PlanSection,
-} from "@/lib/timetable/schema";
+import { normalizeCourseCode, normalizeSection, type PlanSection } from "@/lib/timetable/schema";
+import { buildPlanSection } from "@/lib/timetable/plan-section-builder";
 
 export type SectionCandidate = {
   courseCode: string;
@@ -23,7 +19,6 @@ type ParsedSlot = {
   meeting: Meeting;
   line: string;
   location: string;
-  plannerSupported: boolean;
 };
 
 const WEEKDAY_ORDER = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"] as const;
@@ -51,8 +46,7 @@ function parseOfferMeeting(raw: PoolOffer["meetings"][number]): ParsedSlot | nul
     end: time.endTime,
   };
   const line = `${weekday} ${time.startTime}-${time.endTime}${location ? ` ${location}` : ""}`;
-  const plannerSupported = weekday !== "SAT" && weekday !== "SUN";
-  return { meeting, line, location, plannerSupported };
+  return { meeting, line, location };
 }
 
 function compareCandidates(a: SectionCandidate, b: SectionCandidate): number {
@@ -75,7 +69,6 @@ function buildFromGroup(
   const slotByLine = new Map<string, ParsedSlot>();
   let droppedMeeting = false;
   let hasEmptyOffer = false;
-  let hasUnsupportedDay = false;
 
   for (const entry of offers) {
     const instructor = instructorByPwcId.get(entry.pwcId);
@@ -97,7 +90,6 @@ function buildFromGroup(
         droppedMeeting = true;
         continue;
       }
-      if (!parsed.plannerSupported) hasUnsupportedDay = true;
       slotByLine.set(parsed.line, parsed);
     }
   }
@@ -113,22 +105,21 @@ function buildFromGroup(
   const meetingLines = slots.map((slot) => slot.line);
 
   let meetingsComplete = true;
-  if (meetings.length === 0 || droppedMeeting || hasEmptyOffer || hasUnsupportedDay) {
+  if (meetings.length === 0 || droppedMeeting || hasEmptyOffer) {
     meetingsComplete = false;
   }
 
   const primaryInstructor = instructors[0]!;
-  const planSection = normalizePlanSection({
-    code: normalizedCode,
+  const { planSection } = buildPlanSection({
+    courseCode: normalizedCode,
     prof: primaryInstructor.instructor,
     section: normalizedSection,
-    schedules: slots
-      .filter((slot) => slot.plannerSupported)
-      .map((slot) => ({
-        date: slot.meeting.day,
-        time: `${slot.meeting.start}-${slot.meeting.end}`,
-        location: slot.location,
-      })),
+    meetings: slots.map((slot) => ({
+      day: slot.meeting.day,
+      start: slot.meeting.start,
+      end: slot.meeting.end,
+      location: slot.location,
+    })),
   });
 
   return {

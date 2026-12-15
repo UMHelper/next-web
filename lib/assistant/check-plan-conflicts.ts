@@ -9,6 +9,7 @@ import {
 } from "@/lib/timetable/conflicts";
 import {
   normalizeCourseCode,
+  WEEKDAYS,
   type PlanSection,
   type Weekday,
 } from "@/lib/timetable/schema";
@@ -83,7 +84,7 @@ const sectionConflictSchema = z
     section: z.string(),
     meetings: z.array(z.string()),
     conflicts: z.array(
-      z.object({ with: z.string(), day: z.enum(["MON", "TUE", "WED", "THU", "FRI"]), overlap: z.string() }).strict(),
+      z.object({ with: z.string(), day: z.enum(WEEKDAYS), overlap: z.string() }).strict(),
     ),
     complete: z.boolean(),
     fit: z.enum(["verified_no_clash", "confirmed_clash", "incomplete"]),

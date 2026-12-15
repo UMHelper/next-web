@@ -1,12 +1,8 @@
 import { McpToolError } from "@/lib/mcp/errors";
 import type { AssistantCourseSectionsOutput } from "@/lib/assistant/assistant-output-schemas";
 import type { CourseSection } from "@/lib/mcp/schemas";
-import {
-  normalizePlanSection,
-  normalizeSchedule,
-  normalizeSection,
-  type PlanSection,
-} from "@/lib/timetable/schema";
+import { normalizeSection, type PlanSection } from "@/lib/timetable/schema";
+import { buildPlanSection } from "@/lib/timetable/plan-section-builder";
 
 export type LoadSections = (input: {
   code: string;
@@ -41,26 +37,23 @@ const toCandidateOption = (
   instructor: string,
   section: CourseSection,
 ): CandidateOption => {
-  let unsupportedMeetings = 0;
-  const rawSchedules = section.schedules.map((schedule) => ({
-    date: schedule.weekday,
-    time: `${schedule.startTime}-${schedule.endTime}`,
-    location: schedule.location ?? "",
-  }));
-  for (const schedule of rawSchedules) {
-    if (!normalizeSchedule(schedule)) unsupportedMeetings += 1;
-  }
+  const built = buildPlanSection({
+    courseCode,
+    prof: instructor,
+    section: section.section,
+    meetings: section.schedules.map((schedule) => ({
+      day: schedule.weekday,
+      start: schedule.startTime,
+      end: schedule.endTime,
+      location: schedule.location,
+    })),
+  });
 
   return {
     section: section.section,
     meetings: section.schedules.map(meetingLine),
-    planSection: normalizePlanSection({
-      code: courseCode,
-      prof: instructor,
-      section: section.section,
-      schedules: rawSchedules,
-    }),
-    unsupportedMeetings,
+    planSection: built.planSection,
+    unsupportedMeetings: built.droppedMeetings,
   };
 };
 
