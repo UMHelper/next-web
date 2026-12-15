@@ -49,7 +49,8 @@ const Consumer = () => {
       <span data-testid="server-load">{serverLoad}</span>
       <button
         onClick={() => {
-          const plan = createPlan("我的课表", { year: 2026, sem: 1 });
+          const plan = createPlan("我的课表");
+          if (!plan) return;
           addSection(plan.clientRef, {
             key: "ACCT1000|CHAN|A01",
             courseCode: "ACCT1000",
@@ -110,11 +111,12 @@ describe("TimetablePlannerProvider", () => {
     });
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ plans: [] }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
+      vi.fn().mockImplementation(
+        () =>
+          new Response(JSON.stringify({ plans: [], currentTerm: { year: 2026, sem: 1 } }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
       ),
     );
     useUserMock.mockReturnValue({
@@ -135,6 +137,7 @@ describe("TimetablePlannerProvider", () => {
     });
 
     expect(screen.getByTestId("plan-name").textContent).toBe("none");
+    await waitFor(() => expect(screen.getByTestId("server-load").textContent).toBe("ok"));
     fireEvent.click(screen.getByRole("button", { name: "add" }));
     expect(screen.getByTestId("plan-name").textContent).toBe("我的课表");
     expect(screen.getByTestId("section-count").textContent).toBe("1");
@@ -166,15 +169,18 @@ describe("TimetablePlannerProvider", () => {
 
   it("reports serverLoad failed but keeps the local plan when listing plans fails", async () => {
     const clientRef = "plan-local-1";
-    const store = upsertPlanLocal(createEmptyStore(), {
-      clientRef,
-      name: "本地课表",
-      year: 2026,
-      sem: 1,
-      payload: { schemaVersion: 1, sections: [] },
-      revision: 0,
-      syncState: "idle",
-    });
+    const store = {
+      ...upsertPlanLocal(createEmptyStore(), {
+        clientRef,
+        name: "本地课表",
+        year: 2026,
+        sem: 1,
+        payload: { schemaVersion: 1, sections: [] },
+        revision: 0,
+        syncState: "idle",
+      }),
+      currentTerm: { year: 2026, sem: 1 },
+    };
     window.localStorage.setItem(storageKey("user_1"), JSON.stringify(store));
 
     vi.stubGlobal(
@@ -317,6 +323,10 @@ describe("TimetablePlannerProvider", () => {
       expect(screen.getByTestId("load-state").textContent).toBe("ready");
     });
 
+    // RTL waitFor's 0ms timer only advances under fake timers when `jest` exists.
+    vi.stubGlobal("jest", vi);
+    await waitFor(() => expect(screen.getByTestId("server-load").textContent).toBe("ok"));
+    delete (globalThis as { jest?: unknown }).jest;
     fireEvent.click(screen.getByRole("button", { name: "add" }));
     expect(screen.getByTestId("plan-name").textContent).toBe("我的课表");
 
@@ -346,5 +356,92 @@ describe("TimetablePlannerProvider", () => {
     ).toBe(false);
 
     vi.useRealTimers();
+  });
+
+  it("selects the plan for the term the server reports", async () => {
+    const oldPlan = {
+      clientRef: "old-term",
+      serverId: 1,
+      name: "Semester 1",
+      year: 2026,
+      sem: 1,
+      payload: { schemaVersion: 1 as const, sections: [] },
+      revision: 1,
+      syncState: "idle" as const,
+    };
+    window.localStorage.setItem(
+      storageKey("user_1"),
+      JSON.stringify(upsertPlanLocal(createEmptyStore(), oldPlan)),
+    );
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          plans: [
+            {
+              id: 2,
+              client_ref: "new-term",
+              owner_clerk_id: "user_1",
+              name: "Semester 2",
+              year: 2026,
+              sem: 2,
+              payload: { schemaVersion: 1, sections: [] },
+              schema_version: 1,
+              revision: 1,
+              share_token: null,
+              share_token_created_at: null,
+              created_at: "2026-12-01T00:00:00Z",
+              updated_at: "2026-12-01T00:00:00Z",
+            },
+          ],
+          currentTerm: { year: 2026, sem: 2 },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <TimetablePlannerProvider>
+        <Consumer />
+      </TimetablePlannerProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId("plan-name").textContent).toBe("Semester 2"));
+    expect(String(fetchMock.mock.calls[0][0])).toBe("/api/timetable/plans");
+  });
+
+  it("does not fall back to a plan from another term", async () => {
+    const oldPlan = {
+      clientRef: "old-term",
+      serverId: 1,
+      name: "Semester 1",
+      year: 2026,
+      sem: 1,
+      payload: { schemaVersion: 1 as const, sections: [] },
+      revision: 1,
+      syncState: "idle" as const,
+    };
+    window.localStorage.setItem(
+      storageKey("user_1"),
+      JSON.stringify(upsertPlanLocal(createEmptyStore(), oldPlan)),
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ plans: [], currentTerm: { year: 2026, sem: 2 } }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
+
+    render(
+      <TimetablePlannerProvider>
+        <Consumer />
+      </TimetablePlannerProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId("server-load").textContent).toBe("ok"));
+    expect(screen.getByTestId("plan-name").textContent).toBe("none");
   });
 });

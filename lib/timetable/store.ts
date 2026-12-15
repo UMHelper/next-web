@@ -40,7 +40,11 @@ export type TimetableStore = {
   activePlanByTerm: Record<string, string>;
   outbox: Mutation[];
   importedLegacyCart?: true;
+  currentTerm?: { year: number; sem: number };
 };
+
+export const PLANNER_TERM_UNAVAILABLE =
+  "Your timetable is still loading. Try again in a moment.";
 
 export const termKey = (year: number, sem: number) => `${year}:${sem}`;
 
