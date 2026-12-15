@@ -113,6 +113,8 @@ export default function ProposalCard({
   const [rejected, setRejected] = useState(false);
   const [discarded, setDiscarded] = useState(false);
   const conflictChoiceRef = useRef(0);
+  const conflictResolveInFlightRef = useRef(false);
+  const [conflictResolveInFlight, setConflictResolveInFlight] = useState(false);
 
   const baseSections = useMemo(() => activePlan?.payload.sections ?? [], [activePlan]);
   const isImport = proposal.operations.some((operation) => operation.type === "import");
@@ -277,10 +279,19 @@ export default function ProposalCard({
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
-              onClick={() => {
-                conflictChoiceRef.current += 1;
-                setDiscarded(false);
-                void resolveConflict(approved.clientRef, "keepLocal");
+              disabled={conflictResolveInFlight}
+              onClick={async () => {
+                if (conflictResolveInFlightRef.current) return;
+                conflictResolveInFlightRef.current = true;
+                setConflictResolveInFlight(true);
+                try {
+                  conflictChoiceRef.current += 1;
+                  setDiscarded(false);
+                  await resolveConflict(approved.clientRef, "keepLocal");
+                } finally {
+                  conflictResolveInFlightRef.current = false;
+                  setConflictResolveInFlight(false);
+                }
               }}
             >
               Keep this version
@@ -288,17 +299,26 @@ export default function ProposalCard({
             <Button
               size="sm"
               variant="outline"
+              disabled={conflictResolveInFlight}
               onClick={async () => {
+                if (conflictResolveInFlightRef.current) return;
+                conflictResolveInFlightRef.current = true;
+                setConflictResolveInFlight(true);
                 const choice = (conflictChoiceRef.current += 1);
                 try {
-                  await resolveConflict(approved.clientRef, "useServer");
-                  if (choice === conflictChoiceRef.current) {
-                    setDiscarded(true);
+                  try {
+                    await resolveConflict(approved.clientRef, "useServer");
+                    if (choice === conflictChoiceRef.current) {
+                      setDiscarded(true);
+                    }
+                  } catch {
+                    if (choice === conflictChoiceRef.current) {
+                      toast.error("Couldn't load the other version. Try again.");
+                    }
                   }
-                } catch {
-                  if (choice === conflictChoiceRef.current) {
-                    toast.error("Couldn't load the other version. Try again.");
-                  }
+                } finally {
+                  conflictResolveInFlightRef.current = false;
+                  setConflictResolveInFlight(false);
                 }
               }}
             >

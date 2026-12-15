@@ -236,7 +236,7 @@ describe("ProposalCard", () => {
     expect(status()).not.toContain("You kept the other version");
   });
 
-  it("does not apply a stale use-server choice after keeping this version", async () => {
+  it("ignores keep while use-server is in flight", async () => {
     let settleUseServer: () => void = () => {};
     const useServerPromise = new Promise<void>((resolve) => {
       settleUseServer = () => resolve();
@@ -261,7 +261,13 @@ describe("ProposalCard", () => {
     rerender(<ProposalCard proposal={proposal} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Use the other version" }));
+    expect(screen.getByRole("button", { name: "Keep this version" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Use the other version" })).toHaveProperty("disabled", true);
+
     fireEvent.click(screen.getByRole("button", { name: "Keep this version" }));
+    expect(resolveConflict).toHaveBeenCalledTimes(1);
+    expect(resolveConflict).toHaveBeenCalledWith("plan-1", "useServer");
+
     settleUseServer();
     await useServerPromise;
 
@@ -273,8 +279,8 @@ describe("ProposalCard", () => {
     });
     rerender(<ProposalCard proposal={proposal} />);
 
-    expect(status()).not.toContain("You kept the other version");
-    expect(conflicted.resolveConflict).toHaveBeenCalledWith("plan-1", "keepLocal");
+    expect(status()).toBe("Not applied. You kept the other version.");
+    expect(conflicted.resolveConflict).not.toHaveBeenCalledWith("plan-1", "keepLocal");
   });
 
   it("shows discarded when the student uses the other version", async () => {
