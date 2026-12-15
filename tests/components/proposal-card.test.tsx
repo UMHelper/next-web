@@ -1,0 +1,237 @@
+import React from "react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const { plannerMock, toastErrorMock } = vi.hoisted(() => ({
+  plannerMock: vi.fn(),
+  toastErrorMock: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("@/components/timetable/planner-provider", () => ({ useTimetablePlanner: plannerMock }));
+vi.mock("@/lib/notify", () => ({
+  toast: { error: toastErrorMock, success: vi.fn(), info: vi.fn() },
+}));
+
+import ProposalCard from "@/components/timetable/proposal-card";
+import type { PlannerContextValue } from "@/components/timetable/planner-provider";
+import { planVersion, type ProposalOperation, type TimetableProposal } from "@/lib/timetable/proposal";
+import { normalizePlanSection, type PlanSection, type Weekday } from "@/lib/timetable/schema";
+import { createEmptyStore, PLANNER_TERM_UNAVAILABLE, type LocalPlan } from "@/lib/timetable/store";
+
+const section = (code: string, sec: string, date: Weekday, time: string, prof = "CHAN"): PlanSection =>
+  normalizePlanSection({ code, prof, section: sec, schedules: [{ date, time, location: "" }] });
+
+const A = section("CISC3001", "001", "MON", "09:00-10:15");
+const B = section("ECON1001", "003", "TUE", "14:00-15:15");
+const C = section("GEST1000", "002", "SAT", "09:00-12:00");
+const D = section("MATH1010", "001", "MON", "10:00-11:00");
+
+const plan = (sections: PlanSection[], clientRef = "plan-1", name = "我的课表"): LocalPlan => ({
+  clientRef,
+  name,
+  year: 2026,
+  sem: 2,
+  payload: { schemaVersion: 1, sections },
+  revision: 1,
+  syncState: "idle",
+});
+
+const planner = (overrides: Partial<PlannerContextValue> = {}) => {
+  const activePlan = "activePlan" in overrides ? overrides.activePlan : plan([A]);
+  const value = {
+    store: {
+      ...createEmptyStore(),
+      plans: activePlan ? { [activePlan.clientRef]: activePlan } : {},
+    },
+    loadState: "ready",
+    serverLoad: "ok",
+    syncState: "idle",
+    currentTerm: { year: 2026, sem: 2 },
+    createPlan: vi.fn(() => plan([], "plan-2", "New")),
+    setPlanSections: vi.fn(() => ({ ok: true as const })),
+    resolveConflict: vi.fn(async () => undefined),
+    ...overrides,
+    activePlan,
+  } as unknown as PlannerContextValue;
+  plannerMock.mockReturnValue(value);
+  return value;
+};
+
+const edit = (base: PlanSection[], operations: ProposalOperation[]): TimetableProposal => ({
+  kind: "edit",
+  baseVersion: planVersion(base),
+  operations,
+  unresolved: [],
+});
+
+const importOf = (base: PlanSection[], sections: PlanSection[]): TimetableProposal => ({
+  kind: "import",
+  baseVersion: planVersion(base),
+  operations: [{ type: "import", sections }],
+  unresolved: [],
+});
+
+const status = () => screen.getByRole("status").textContent;
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("ProposalCard", () => {
+  it("shows the change and its clash, and approves into the active plan", () => {
+    const value = planner();
+    render(<ProposalCard proposal={edit([A], [{ type: "add", section: D }])} />);
+
+    expect(screen.getByText("Adding (1)")).toBeTruthy();
+    expect(screen.getByText("MATH1010-001")).toBeTruthy();
+    expect(screen.getByText("Clashes (1)")).toBeTruthy();
+    expect(status()).toBe("Nothing changes until you approve.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(value.setPlanSections).toHaveBeenCalledWith("plan-1", [A, D]);
+    expect(status()).toBe("Saved to 我的课表.");
+  });
+
+  it("lets the student choose how an import applies", () => {
+    planner({ activePlan: plan([A, B]) });
+    const imported = [section("CISC3001", "001", "MON", "09:00-10:15", "LEE"), C];
+    render(<ProposalCard proposal={importOf([A, B], imported)} />);
+
+    expect(screen.getByRole("radio", { name: "Replace plan" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText("Leaving (1)")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Merge" }));
+    expect(screen.queryByText(/^Leaving/)).toBeNull();
+    expect(screen.getByText("Unchanged: CISC3001-001, ECON1001-003")).toBeTruthy();
+  });
+
+  it("creates a separate plan for New plan", () => {
+    const value = planner({ activePlan: plan([A, B]) });
+    render(<ProposalCard proposal={importOf([A, B], [A, C])} />);
+
+    fireEvent.click(screen.getByRole("radio", { name: "New plan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(value.createPlan).toHaveBeenCalledWith("我的课表 (SI WEB)");
+    expect(value.setPlanSections).toHaveBeenCalledWith("plan-2", [A, C]);
+  });
+
+  it("creates the first plan when there is none", () => {
+    const value = planner({ activePlan: undefined });
+    render(<ProposalCard proposal={importOf([], [C])} />);
+
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(value.createPlan).toHaveBeenCalledWith("我的课表");
+    expect(value.setPlanSections).toHaveBeenCalledWith("plan-2", [C]);
+  });
+
+  it("writes nothing when a plan cannot be created yet", () => {
+    const value = planner({ activePlan: undefined, createPlan: vi.fn(() => null) });
+    render(<ProposalCard proposal={importOf([], [C])} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(toastErrorMock).toHaveBeenCalledWith(PLANNER_TERM_UNAVAILABLE);
+    expect(value.setPlanSections).not.toHaveBeenCalled();
+  });
+
+  it("marks a proposal built on an older plan as stale", () => {
+    planner({ activePlan: plan([A, B]) });
+    render(<ProposalCard proposal={edit([A], [{ type: "add", section: D }])} />);
+    expect(status()).toBe("Your plan changed. Ask again.");
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+
+  it("says when the plan already matches", () => {
+    planner();
+    render(<ProposalCard proposal={edit([A], [{ type: "add", section: A }])} />);
+    expect(status()).toBe("Your timetable already matches this.");
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+
+  it("refuses a result over the plan limit", () => {
+    planner({ activePlan: undefined });
+    const many = Array.from({ length: 31 }, (_, index) =>
+      section(`AAAA${1000 + index}`, "001", "MON", "08:00-08:30"),
+    );
+    render(<ProposalCard proposal={importOf([], many)} />);
+    expect(screen.getByText(/a plan holds at most 30/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+
+  it("rejects without writing", () => {
+    const value = planner();
+    render(<ProposalCard proposal={edit([A], [{ type: "add", section: D }])} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    expect(status()).toBe("Not applied.");
+    expect(value.setPlanSections).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+
+  it("follows the save through the planner's sync state", () => {
+    planner();
+    const proposal = edit([A], [{ type: "add", section: D }]);
+    const { rerender } = render(<ProposalCard proposal={proposal} />);
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+
+    planner({
+      store: {
+        ...createEmptyStore(),
+        plans: { "plan-1": plan([A, D]) },
+        outbox: [
+          { id: "m1", type: "update_plan", clientRef: "plan-1", baseRevision: 1, createdAt: 0, attempts: 0 },
+        ],
+      },
+    });
+    rerender(<ProposalCard proposal={proposal} />);
+    expect(status()).toBe("Saving…");
+
+    const conflicted = planner({
+      store: {
+        ...createEmptyStore(),
+        plans: { "plan-1": { ...plan([A, D]), syncState: "conflict" } },
+      },
+    });
+    rerender(<ProposalCard proposal={proposal} />);
+    expect(status()).toBe("This plan was changed somewhere else. Choose which version to keep.");
+    fireEvent.click(screen.getByRole("button", { name: "Keep this version" }));
+    expect(conflicted.resolveConflict).toHaveBeenCalledWith("plan-1", "keepLocal");
+  });
+
+  it("waits for the planner before offering approval", () => {
+    planner({ loadState: "loading" });
+    render(<ProposalCard proposal={edit([A], [{ type: "add", section: D }])} />);
+    expect(status()).toBe("Loading your timetable…");
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+
+  it("never offers to empty the plan when nothing could be imported", () => {
+    const value = planner({ activePlan: plan([A, B]) });
+    render(
+      <ProposalCard
+        proposal={{ ...importOf([A, B], []), unresolved: [{ label: "ECON1001-003", reason: "not_offered" }] }}
+      />,
+    );
+    expect(status()).toBe("None of these sections are offered this term.");
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByText(/^Leaving/)).toBeNull();
+    expect(value.setPlanSections).not.toHaveBeenCalled();
+  });
+
+  it("lists what could not be included and sections without meeting times", () => {
+    planner({ activePlan: undefined });
+    const noTimes = normalizePlanSection({ code: "GEND1001", prof: "WONG", section: "001", schedules: [] });
+    render(
+      <ProposalCard
+        proposal={{
+          ...importOf([], [noTimes]),
+          unresolved: [{ label: "ECON1001-003", reason: "not_offered" }],
+        }}
+      />,
+    );
+    expect(screen.getByText("ECON1001-003: not offered this term")).toBeTruthy();
+    expect(screen.getByText("no meeting times")).toBeTruthy();
+  });
+});
