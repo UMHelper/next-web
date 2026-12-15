@@ -14,7 +14,7 @@ vi.mock("@/lib/mcp/data/get-course-sections", () => ({ getCourseSections: vi.fn(
 import { ASSISTANT_SERVER_TOOL_NAMES } from "@/lib/assistant/tools";
 
 const MUTATOR_PATTERN =
-  /\b(addSection|replaceSection|removeSection|createPlan|renamePlan|deletePlan|setActivePlan|resolveConflict|apply(Add|Remove|Replace)Section|upsertPlanLocal|removePlanLocal|queueMutation|coalesceOutbox)\b/;
+  /\b(addSection|replaceSection|removeSection|setPlanSections|createPlan|renamePlan|deletePlan|setActivePlan|resolveConflict|apply(Add|Remove|Replace|Set)Section(s)?|upsertPlanLocal|removePlanLocal|queueMutation|coalesceOutbox)\b/;
 const TIMETABLE_CLIENT_PATTERN = /@\/lib\/timetable\/client/;
 const PLANS_API_PATTERN = /\/api\/timetable\/plans/;
 

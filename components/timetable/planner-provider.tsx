@@ -25,6 +25,7 @@ import {
   applyAddSection,
   applyRemoveSection,
   applyReplaceSection,
+  applySetSections,
   coalesceOutbox,
   createEmptyStore,
   queueMutation,
@@ -57,6 +58,10 @@ export type PlannerContextValue = {
     section: PlanSection,
   ) => void;
   removeSection: (clientRef: string, key: string) => void;
+  setPlanSections: (
+    clientRef: string,
+    sections: PlanSection[],
+  ) => { ok: true } | { ok: false; error: "missing" | "invalid" };
   createPlan: (name: string) => LocalPlan | null;
   renamePlan: (clientRef: string, name: string) => void;
   deletePlan: (clientRef: string) => void;
@@ -441,6 +446,17 @@ export const TimetablePlannerProvider = ({
     [queuePlanSync, updateStore],
   );
 
+  const setPlanSections = useCallback(
+    (clientRef: string, sections: PlanSection[]) => {
+      const result = applySetSections(storeRef.current, clientRef, sections);
+      if (result.error) return { ok: false as const, error: result.error };
+      updateStore(result.store);
+      queuePlanSync(clientRef);
+      return { ok: true as const };
+    },
+    [queuePlanSync, updateStore],
+  );
+
   const createPlan = useCallback(
     (name: string): LocalPlan | null => {
       const term = storeRef.current.currentTerm;
@@ -592,6 +608,7 @@ export const TimetablePlannerProvider = ({
       addSection,
       replaceSection,
       removeSection,
+      setPlanSections,
       createPlan,
       renamePlan,
       deletePlan,
@@ -605,6 +622,7 @@ export const TimetablePlannerProvider = ({
       deletePlan,
       loadState,
       removeSection,
+      setPlanSections,
       renamePlan,
       replaceSection,
       resolveConflict,

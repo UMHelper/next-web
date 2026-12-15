@@ -69,6 +69,42 @@ const Consumer = () => {
   );
 };
 
+const BulkConsumer = () => {
+  const { activePlan, createPlan, setPlanSections, serverLoad } = useTimetablePlanner();
+  return (
+    <div>
+      <span data-testid="bulk-count">{activePlan?.payload.sections.length ?? 0}</span>
+      <span data-testid="bulk-server-load">{serverLoad}</span>
+      <button
+        onClick={() => {
+          const plan = createPlan("导入");
+          if (!plan) return;
+          setPlanSections(plan.clientRef, [
+            {
+              key: "ACCT1000|CHAN|001",
+              courseCode: "ACCT1000",
+              prof: "CHAN",
+              section: "001",
+              color: "#2563eb",
+              schedules: [{ date: "MON", time: "09:00-10:00", location: "" }],
+            },
+            {
+              key: "GEST1000|LEE|002",
+              courseCode: "GEST1000",
+              prof: "LEE",
+              section: "002",
+              color: "#16a34a",
+              schedules: [{ date: "SAT", time: "09:00-12:00", location: "" }],
+            },
+          ]);
+        }}
+      >
+        bulk
+      </button>
+    </div>
+  );
+};
+
 afterEach(() => {
   cleanup();
 });
@@ -141,6 +177,19 @@ describe("TimetablePlannerProvider", () => {
     fireEvent.click(screen.getByRole("button", { name: "add" }));
     expect(screen.getByTestId("plan-name").textContent).toBe("我的课表");
     expect(screen.getByTestId("section-count").textContent).toBe("1");
+  });
+
+  it("writes a whole proposal into a new plan", async () => {
+    render(
+      <TimetablePlannerProvider>
+        <BulkConsumer />
+      </TimetablePlannerProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("bulk-server-load").textContent).toBe("ok"));
+    fireEvent.click(screen.getByText("bulk"));
+    expect(screen.getByTestId("bulk-count").textContent).toBe("2");
+    const saved = JSON.parse(window.localStorage.getItem(storageKey("user_1")) ?? "{}");
+    expect(saved.outbox.length).toBeGreaterThan(0);
   });
 
   it("is loading until the user's store is read, then ready with serverLoad ok", async () => {
