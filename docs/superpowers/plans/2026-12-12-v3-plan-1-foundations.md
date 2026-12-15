@@ -355,6 +355,7 @@ git commit -m "feat(timetable): store and analyse weekend meetings"
 - Modify: `lib/assistant/timetable-candidates.ts`
 - Modify: `lib/assistant/timetable-preview.ts` (weekday schemas)
 - Modify: `lib/assistant/check-plan-conflicts.ts` (weekday schema)
+- Modify: `lib/assistant/discovery/schema.ts:7` (`discoveryWeekdays`)
 - Test: `tests/timetable-plan-section-builder.test.ts` (create), `tests/assistant/discovery-sections.test.ts:77-85`, `tests/assistant/discovery.test.ts:198-216`, `tests/assistant/timetable-preview.test.ts:140-150`, `tests/assistant/check-plan-conflicts.test.ts:217-235`
 
 **Interfaces:**
@@ -565,6 +566,12 @@ In `lib/assistant/check-plan-conflicts.ts`:
 - Add `WEEKDAYS` to the import from `@/lib/timetable/schema`.
 - In `sectionConflictSchema`, replace `day: z.enum(["MON", "TUE", "WED", "THU", "FRI"])` with `day: z.enum(WEEKDAYS)`.
 
+In `lib/assistant/discovery/schema.ts`:
+- Add `import { WEEKDAYS } from "@/lib/timetable/schema";`.
+- Replace line 7 with `export const discoveryWeekdays = WEEKDAYS;`. Discovery clashes come from `analyzeTimetable`, which can now report `SUN`; without this `discover.ts` fails `tsc`.
+
+After Task 2, `npx tsc --noEmit` also reports the day-label maps in `components/assistant/timetable-preview-tool-render.tsx`. That is expected; Task 4 replaces them.
+
 Then confirm no Monday–Friday-only list is left outside the files Task 4 replaces:
 
 Run: `rg -n '"THU", "FRI"\]' lib components`
@@ -667,7 +674,7 @@ Expected: PASS. If `check-plan-conflicts` reports `fit: "incomplete"`, print `re
 - [ ] **Step 11: Commit**
 
 ```bash
-git add lib/timetable/plan-section-builder.ts lib/assistant/discovery/sections.ts lib/assistant/timetable-candidates.ts lib/assistant/timetable-preview.ts lib/assistant/check-plan-conflicts.ts tests/timetable-plan-section-builder.test.ts tests/assistant/discovery-sections.test.ts tests/assistant/discovery.test.ts tests/assistant/timetable-preview.test.ts tests/assistant/check-plan-conflicts.test.ts
+git add lib/timetable/plan-section-builder.ts lib/assistant/discovery/sections.ts lib/assistant/timetable-candidates.ts lib/assistant/timetable-preview.ts lib/assistant/check-plan-conflicts.ts lib/assistant/discovery/schema.ts tests/timetable-plan-section-builder.test.ts tests/assistant/discovery-sections.test.ts tests/assistant/discovery.test.ts tests/assistant/timetable-preview.test.ts tests/assistant/check-plan-conflicts.test.ts
 git commit -m "refactor(timetable): share one catalog-to-plan section builder"
 ```
 
