@@ -236,6 +236,47 @@ describe("ProposalCard", () => {
     expect(status()).not.toContain("You kept the other version");
   });
 
+  it("does not apply a stale use-server choice after keeping this version", async () => {
+    let settleUseServer: () => void = () => {};
+    const useServerPromise = new Promise<void>((resolve) => {
+      settleUseServer = () => resolve();
+    });
+    const resolveConflict = vi.fn((ref: string, mode: string) => {
+      if (mode === "useServer") return useServerPromise;
+      return Promise.resolve();
+    });
+
+    planner();
+    const proposal = edit([A], [{ type: "add", section: D }]);
+    const { rerender } = render(<ProposalCard proposal={proposal} />);
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+
+    const conflicted = planner({
+      resolveConflict,
+      store: {
+        ...createEmptyStore(),
+        plans: { "plan-1": { ...plan([A, D]), syncState: "conflict" } },
+      },
+    });
+    rerender(<ProposalCard proposal={proposal} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Use the other version" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep this version" }));
+    settleUseServer();
+    await useServerPromise;
+
+    planner({
+      store: {
+        ...createEmptyStore(),
+        plans: { "plan-1": plan([A, D]) },
+      },
+    });
+    rerender(<ProposalCard proposal={proposal} />);
+
+    expect(status()).not.toContain("You kept the other version");
+    expect(conflicted.resolveConflict).toHaveBeenCalledWith("plan-1", "keepLocal");
+  });
+
   it("shows discarded when the student uses the other version", async () => {
     planner();
     const proposal = edit([A], [{ type: "add", section: D }]);

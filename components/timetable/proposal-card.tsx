@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 
 import { useTimetablePlanner } from "@/components/timetable/planner-provider";
 import WeekGrid from "@/components/timetable/week-grid";
@@ -112,6 +112,7 @@ export default function ProposalCard({
   const [approved, setApproved] = useState<{ clientRef: string; snapshot: ReadyProposal } | null>(null);
   const [rejected, setRejected] = useState(false);
   const [discarded, setDiscarded] = useState(false);
+  const conflictChoiceRef = useRef(0);
 
   const baseSections = useMemo(() => activePlan?.payload.sections ?? [], [activePlan]);
   const isImport = proposal.operations.some((operation) => operation.type === "import");
@@ -277,6 +278,7 @@ export default function ProposalCard({
             <Button
               size="sm"
               onClick={() => {
+                conflictChoiceRef.current += 1;
                 setDiscarded(false);
                 void resolveConflict(approved.clientRef, "keepLocal");
               }}
@@ -287,11 +289,16 @@ export default function ProposalCard({
               size="sm"
               variant="outline"
               onClick={async () => {
+                const choice = (conflictChoiceRef.current += 1);
                 try {
                   await resolveConflict(approved.clientRef, "useServer");
-                  setDiscarded(true);
+                  if (choice === conflictChoiceRef.current) {
+                    setDiscarded(true);
+                  }
                 } catch {
-                  toast.error("Couldn't load the other version. Try again.");
+                  if (choice === conflictChoiceRef.current) {
+                    toast.error("Couldn't load the other version. Try again.");
+                  }
                 }
               }}
             >
