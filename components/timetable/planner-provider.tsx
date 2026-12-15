@@ -365,9 +365,16 @@ export const TimetablePlannerProvider = ({
       }
     };
 
-    if (typeof navigator === "undefined" || navigator.onLine) void loadServer();
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setServerLoad("failed");
+    } else {
+      void loadServer();
+    }
 
-    const onOnline = () => void flushOutbox();
+    const onOnline = () => {
+      void flushOutbox();
+      if (!storeRef.current.currentTerm) void loadServer();
+    };
     window.addEventListener("online", onOnline);
     return () => {
       cancelled = true;

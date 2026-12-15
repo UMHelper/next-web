@@ -444,4 +444,58 @@ describe("TimetablePlannerProvider", () => {
     await waitFor(() => expect(screen.getByTestId("server-load").textContent).toBe("ok"));
     expect(screen.getByTestId("plan-name").textContent).toBe("none");
   });
+
+  it("loads the server term after an offline first visit", async () => {
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const fetchMock = vi.fn().mockImplementation(
+      () =>
+        new Response(
+          JSON.stringify({
+            plans: [
+              {
+                id: 2,
+                client_ref: "new-term",
+                owner_clerk_id: "user_1",
+                name: "Semester 2",
+                year: 2026,
+                sem: 2,
+                payload: { schemaVersion: 1, sections: [] },
+                schema_version: 1,
+                revision: 1,
+                share_token: null,
+                share_token_created_at: null,
+                created_at: "2026-12-01T00:00:00Z",
+                updated_at: "2026-12-01T00:00:00Z",
+              },
+            ],
+            currentTerm: { year: 2026, sem: 2 },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      render(
+        <TimetablePlannerProvider>
+          <Consumer />
+        </TimetablePlannerProvider>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId("server-load").textContent).toBe("failed");
+        expect(screen.getByTestId("load-state").textContent).not.toBe("loading");
+      });
+
+      onLine.mockReturnValue(true);
+      window.dispatchEvent(new Event("online"));
+
+      await waitFor(() => {
+        expect(screen.getByTestId("plan-name").textContent).toBe("Semester 2");
+      });
+      expect(String(fetchMock.mock.calls[0][0])).toBe("/api/timetable/plans");
+    } finally {
+      onLine.mockRestore();
+    }
+  });
 });
