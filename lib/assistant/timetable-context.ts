@@ -6,7 +6,7 @@ import {
   sectionLabel,
   timetableVersion,
 } from "@/lib/timetable/analysis";
-import { planSectionSchema, TIMETABLE_LIMITS, type PlanSection } from "@/lib/timetable/schema";
+import { planSectionSchema, TIMETABLE_LIMITS, WEEKDAYS, type PlanSection } from "@/lib/timetable/schema";
 import type { LocalPlan, PlannerLoadState, PlannerServerLoad, TimetableStore } from "@/lib/timetable/store";
 
 export const TIMETABLE_CONTEXT_DESCRIPTION =
@@ -37,7 +37,7 @@ const contextPlanSectionSchema = planSectionSchema.extend({
   section: cappedLine(10),
   schedules: z.array(
     z.object({
-      date: z.enum(["MON", "TUE", "WED", "THU", "FRI"]),
+      date: z.enum(WEEKDAYS),
       time: z.string().regex(/^\d{2}:\d{2}-\d{2}:\d{2}$/),
       location: cappedLine(60).optional().default(""),
     }),

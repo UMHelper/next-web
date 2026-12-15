@@ -192,4 +192,27 @@ describe("timetable analysis", () => {
     expect(timetableVersion(edited)).not.toBe(timetableVersion(sections));
     expect(timetableVersion(edited)).toMatch(/^[0-9a-f]{8}$/);
   });
+
+  it("adds weekend days only when they have meetings and checks their clashes", () => {
+    const weekdayOnly = analyzeTimetable([
+      planSection("A|P|001", "AAAA1000", "001", "MON", "09:00-10:00"),
+    ]);
+    expect(weekdayOnly.days.map((day) => day.day)).toEqual(["MON", "TUE", "WED", "THU", "FRI"]);
+
+    const withSaturday = analyzeTimetable([
+      planSection("A|P|001", "AAAA1000", "001", "SAT", "09:00-11:00"),
+      planSection("B|P|001", "BBBB1000", "001", "SAT", "10:00-12:00"),
+    ]);
+    expect(withSaturday.days.map((day) => day.day)).toEqual([
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+    ]);
+    expect(withSaturday.conflicts).toEqual([
+      expect.objectContaining({ day: "SAT", overlap: "10:00-11:00" }),
+    ]);
+  });
 });

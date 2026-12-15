@@ -43,4 +43,13 @@ describe("computeCommonFree", () => {
       { date: "MON", start: "09:00", end: "19:00" },
     ]);
   });
+
+  it("includes a weekend day when either plan meets that day", () => {
+    const slots = computeCommonFree([section("GEST1000", "SAT", "09:00-12:00")], []);
+    expect(slots.filter((slot) => slot.date === "SAT")).toEqual([
+      { date: "SAT", start: "08:00", end: "09:00" },
+      { date: "SAT", start: "12:00", end: "20:00" },
+    ]);
+    expect(slots.some((slot) => slot.date === "SUN")).toBe(false);
+  });
 });
