@@ -1,0 +1,82 @@
+import React from "react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { plannerMock, resolveImportMock } = vi.hoisted(() => ({
+  plannerMock: vi.fn(),
+  resolveImportMock: vi.fn(),
+}));
+
+vi.mock("@/components/timetable/planner-provider", () => ({ useTimetablePlanner: plannerMock }));
+vi.mock("@/lib/timetable/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/timetable/client")>();
+  return { ...actual, resolveImport: resolveImportMock };
+});
+vi.mock("@/components/timetable/proposal-card", () => ({
+  default: ({ proposal }: { proposal: unknown }) => <pre data-testid="proposal">{JSON.stringify(proposal)}</pre>,
+}));
+
+import ImportDialog from "@/components/timetable/import-dialog";
+import { SIWEB_SAMPLE_PAIRS, SIWEB_TIMETABLE_SAMPLE } from "@/tests/fixtures/siweb-timetable";
+
+const open = () => {
+  render(<ImportDialog />);
+  fireEvent.click(screen.getByRole("button", { name: "Import from SI WEB" }));
+};
+
+const paste = (value: string) =>
+  fireEvent.change(screen.getByLabelText("SI WEB timetable text"), { target: { value } });
+
+beforeEach(() => {
+  plannerMock.mockReturnValue({ activePlan: undefined });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("ImportDialog", () => {
+  it("detects sections and sends only code-section pairs", async () => {
+    resolveImportMock.mockResolvedValue({
+      term: { year: 2026, sem: 2 },
+      resolved: [],
+      notOffered: [{ courseCode: "ECOM1001", section: "003" }],
+      duplicates: [],
+      noMeetingTimes: [],
+    });
+    open();
+    paste(SIWEB_TIMETABLE_SAMPLE);
+    expect(screen.getByText("3 sections detected")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    await waitFor(() => expect(screen.getByTestId("proposal")).toBeTruthy());
+    expect(resolveImportMock).toHaveBeenCalledWith(SIWEB_SAMPLE_PAIRS);
+    const shown = screen.getByTestId("proposal").textContent ?? "";
+    expect(shown).toContain('"reason":"not_offered"');
+    expect(shown).not.toContain("CHAN TAI MAN");
+  });
+
+  it("explains when nothing is found", () => {
+    open();
+    paste("hello world");
+    expect(screen.getByText("No courses found — check that the whole page was copied.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Preview" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("explains codes without sections", () => {
+    open();
+    paste("MATH1010\nCISC3001");
+    expect(
+      screen.getByText("Found course codes but no section numbers. Copy the Timetable page itself."),
+    ).toBeTruthy();
+  });
+
+  it("explains a failed lookup", async () => {
+    resolveImportMock.mockRejectedValue(new Error("down"));
+    open();
+    paste(SIWEB_TIMETABLE_SAMPLE);
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    await waitFor(() => expect(screen.getByText("Course data is unavailable. Try again.")).toBeTruthy());
+  });
+});
