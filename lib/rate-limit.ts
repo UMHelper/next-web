@@ -3,7 +3,7 @@ import { isReadonlyPreview } from "@/lib/supabase/readonly-guard";
 
 type ConsumeRateLimitInput = {
   key: string;
-  action: "comment" | "reply" | "vote" | "report" | "share_read" | "share_write" | "mcp" | "agent";
+  action: "comment" | "reply" | "vote" | "report" | "share_read" | "share_write" | "timetable_import" | "mcp" | "agent";
   limit: number;
   windowSeconds?: number;
 };

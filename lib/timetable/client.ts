@@ -1,3 +1,4 @@
+import type { ImportPair, ImportResolution } from "@/lib/timetable/import";
 import type { TimetablePlanPayload } from "@/lib/timetable/schema";
 
 export type ServerPlan = {
@@ -101,3 +102,9 @@ export const deletePlan = async (id: number): Promise<void> => {
     method: "DELETE",
   });
 };
+
+export const resolveImport = (pairs: ImportPair[]): Promise<ImportResolution> =>
+  request<ImportResolution>("/api/timetable/import", {
+    method: "POST",
+    body: JSON.stringify({ pairs }),
+  });

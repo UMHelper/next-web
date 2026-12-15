@@ -113,6 +113,9 @@ export async function requireWriteIdentity(
   return { identity: { platform: "web", id: userId } };
 }
 
-export function rateLimitKey(identity: CommentIdentity, action: "comment" | "reply" | "vote" | "report" | "share_read" | "share_write") {
+export function rateLimitKey(
+  identity: CommentIdentity,
+  action: "comment" | "reply" | "vote" | "report" | "share_read" | "share_write" | "timetable_import",
+) {
   return `${identity.platform}:${identity.id}:${action}`;
 }
