@@ -2,6 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 
 import { apiError, readJsonBody } from "@/lib/api-response";
+import { getAppConfig } from "@/lib/config/app-config";
 import supabaseAdmin from "@/lib/supabase/admin";
 import { createPlanSchema } from "@/lib/validation/timetable";
 
@@ -11,9 +12,19 @@ export async function GET(request: Request) {
   const { userId } = await auth();
   if (!userId) return apiError("unauthorized", "Sign in required", 401);
 
+  const config = await getAppConfig();
+  const currentTerm = { year: config.currentYear, sem: config.currentSem };
+
   const { searchParams } = new URL(request.url);
-  const year = Number(searchParams.get("year"));
-  const sem = Number(searchParams.get("sem"));
+  const requestedYear = searchParams.get("year");
+  const requestedSem = searchParams.get("sem");
+  const year = requestedYear === null ? currentTerm.year : Number(requestedYear);
+  const sem =
+    requestedYear === null
+      ? currentTerm.sem
+      : requestedSem === null
+        ? Number.NaN
+        : Number(requestedSem);
 
   let query = supabaseAdmin
     .from("timetable_plan")
@@ -30,7 +41,7 @@ export async function GET(request: Request) {
     return apiError("internal_error", "Unable to load timetable plans", 500);
   }
 
-  return NextResponse.json({ plans: data ?? [] });
+  return NextResponse.json({ plans: data ?? [], currentTerm });
 }
 
 export async function POST(request: Request) {

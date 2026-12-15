@@ -4,6 +4,7 @@ const { authMock } = vi.hoisted(() => ({ authMock: vi.fn() }));
 
 vi.mock("@clerk/nextjs/server", () => ({ auth: authMock }));
 vi.mock("@/lib/supabase/admin", () => ({ default: {} }));
+vi.mock("@/lib/config/app-config", () => ({ getAppConfig: vi.fn() }));
 
 import { GET, POST } from "@/app/api/timetable/plans/route";
 import { GET as GET_BY_ID } from "@/app/api/timetable/plans/[id]/route";
