@@ -418,7 +418,10 @@ vi.mock("@/components/timetable/planner-provider", async () => {
         },
         () => plannerState(h.plan as never, h.plannerOverrides),
       );
-      return snapshot;
+      return {
+        ...snapshot,
+        currentTerm: { year: 2026, sem: 1 },
+      };
     },
   };
 });

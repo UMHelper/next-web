@@ -199,7 +199,7 @@ describe("runDiscoverCourseCandidates fit", () => {
     const satPool = pool({
       courses: [poolCourse({ courseCode: "GEST1000" })],
       instructorRows: [pwcRow({ pwcId: 4, courseCode: "GEST1000" })],
-      offers: [offer(4, "001", ["MON 11:00-12:15 E11", "SAT 11:00-12:15 E11"])],
+      offers: [offer(4, "001", ["MON 11:00-12:15 E11", "TBA"])],
     });
     const result = await runDiscoverCourseCandidates(
       readyState([]),

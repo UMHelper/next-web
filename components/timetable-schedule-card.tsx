@@ -8,11 +8,7 @@ import { toast } from "@/lib/notify";
 import { Button } from "@/components/ui/button";
 import { useTimetablePlanner } from "@/components/timetable/planner-provider";
 import { normalizePlanSection } from "@/lib/timetable/schema";
-
-const currentTerm = () => ({
-  year: Number(process.env.NEXT_PUBLIC_CURRENT_YEAR ?? 2026),
-  sem: Number(process.env.NEXT_PUBLIC_CURRENT_SEM ?? 1),
-});
+import { PLANNER_TERM_UNAVAILABLE } from "@/lib/timetable/store";
 
 export const TimetableScheduleCard = ({
   timetable,
@@ -65,7 +61,11 @@ export const TimetableScheduleCard = ({
         );
 
         const add = () => {
-          const plan = activePlan ?? createPlan("我的课表", currentTerm());
+          const plan = activePlan ?? createPlan("我的课表");
+          if (!plan) {
+            toast.error(PLANNER_TERM_UNAVAILABLE);
+            return;
+          }
           if (existing) {
             toast.info("This section is already in your timetable.");
             return;

@@ -110,7 +110,7 @@ describe("AssistantSettingsClient", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(React.createElement(AssistantSettingsClient, { initial: settings, canEdit: true }));
 
-    const stepsField = screen.getByLabelText("Steps per run").closest("div.space-y-1");
+    const stepsField = screen.getByLabelText("Steps per run").closest<HTMLElement>("div.space-y-1");
     fireEvent.click(within(stepsField!).getByRole("button", { name: "Reset" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());

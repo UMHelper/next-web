@@ -22,14 +22,14 @@ import {
 import type { PlanSection, Weekday } from "@/lib/timetable/schema";
 import { buildReviewPath } from "@/lib/site";
 
-const WEEKDAYS: Weekday[] = ["MON", "TUE", "WED", "THU", "FRI"];
-
 const DAY_NAMES: Record<Weekday, string> = {
   MON: "Monday",
   TUE: "Tuesday",
   WED: "Wednesday",
   THU: "Thursday",
   FRI: "Friday",
+  SAT: "Saturday",
+  SUN: "Sunday",
 };
 
 const TAB_LABELS: Record<Weekday, string> = {
@@ -38,6 +38,8 @@ const TAB_LABELS: Record<Weekday, string> = {
   WED: "Wed",
   THU: "Thu",
   FRI: "Fri",
+  SAT: "Sat",
+  SUN: "Sun",
 };
 
 const PREVIEW_FAILURE = "Couldn't build the timetable preview.";
@@ -105,37 +107,38 @@ function DayTabs({
   const tabRefs = useRef<Partial<Record<Weekday, HTMLButtonElement | null>>>({});
 
   const conflictDays = useMemo(() => new Set(conflicts.map((c) => c.day)), [conflicts]);
+  const order = days.map((entry) => entry.day);
 
   const focusTab = useCallback((day: Weekday) => {
     tabRefs.current[day]?.focus();
   }, []);
 
   const onKeyDown = (event: React.KeyboardEvent, day: Weekday) => {
-    const index = WEEKDAYS.indexOf(day);
+    const index = order.indexOf(day);
     if (event.key === "ArrowRight") {
       event.preventDefault();
-      const next = WEEKDAYS[(index + 1) % WEEKDAYS.length];
+      const next = order[(index + 1) % order.length];
       onSelect(next);
       focusTab(next);
     } else if (event.key === "ArrowLeft") {
       event.preventDefault();
-      const next = WEEKDAYS[(index + WEEKDAYS.length - 1) % WEEKDAYS.length];
+      const next = order[(index + order.length - 1) % order.length];
       onSelect(next);
       focusTab(next);
     } else if (event.key === "Home") {
       event.preventDefault();
-      onSelect("MON");
-      focusTab("MON");
+      onSelect(order[0]);
+      focusTab(order[0]);
     } else if (event.key === "End") {
       event.preventDefault();
-      onSelect("FRI");
-      focusTab("FRI");
+      onSelect(order[order.length - 1]);
+      focusTab(order[order.length - 1]);
     }
   };
 
   return (
     <div role="tablist" aria-label="Day" className="flex min-w-0 flex-wrap gap-1">
-      {WEEKDAYS.map((day) => {
+      {order.map((day) => {
         const summary = days.find((entry) => entry.day === day);
         const classCount = summary?.meetings.length ?? 0;
         const isSelected = selected === day;

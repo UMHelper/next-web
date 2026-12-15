@@ -10,12 +10,11 @@ import {
   timetableDigest,
   timetableContextPayloadSchema,
 } from "@/lib/assistant/timetable-context";
-import { plannerCurrentTerm } from "@/lib/timetable/current-term";
 import { normalizePlanSection, TIMETABLE_LIMITS } from "@/lib/timetable/schema";
 import { FIXTURE_PLAN } from "@/tests/fixtures/timetable-plan";
 import { plannerState } from "@/tests/helpers/planner-state";
 
-const currentTerm = () => plannerCurrentTerm();
+const currentTerm = () => ({ year: 2026, sem: 1 });
 
 describe("buildTimetableContextPayload", () => {
   it.each([
@@ -146,6 +145,36 @@ describe("parseTimetableContext", () => {
     if (state.status === "ready") {
       expect(state.version).toMatch(/^[0-9a-f]{8}$/);
       expect(state.plan.sections).toHaveLength(FIXTURE_PLAN.payload.sections.length);
+    }
+  });
+
+  it("accepts a digest section that meets on Saturday or Sunday", () => {
+    const weekend = {
+      ...FIXTURE_PLAN.payload.sections[0]!,
+      schedules: [
+        { date: "SAT" as const, time: "09:00-10:00", location: "E11" },
+        { date: "SUN" as const, time: "10:00-11:00", location: "E11" },
+      ],
+    };
+    const state = parseTimetableContext(
+      serializeTimetableContext({
+        v: 1,
+        status: "ready",
+        currentTerm: { year: 2026, sem: 1 },
+        plan: {
+          name: "Weekend",
+          year: 2026,
+          sem: 1,
+          sections: [weekend],
+        },
+      }),
+    );
+    expect(state.status).toBe("ready");
+    if (state.status === "ready") {
+      expect(state.plan.sections[0]?.schedules.map((schedule) => schedule.date)).toEqual([
+        "SAT",
+        "SUN",
+      ]);
     }
   });
 

@@ -72,4 +72,89 @@ describe("WeekGrid", () => {
     fireEvent.keyDown(block!, { key: "Enter" });
     expect(push).toHaveBeenCalledWith("/reviews/ACCT1000/CHAN");
   });
+
+  it("adds a Saturday column only when a meeting needs it", () => {
+    const { unmount } = render(<WeekGrid sections={sections} />);
+    expect(screen.queryByText("SAT")).toBeNull();
+    unmount();
+
+    render(
+      <WeekGrid
+        sections={[
+          {
+            key: "GEST1000|LEE|001",
+            courseCode: "GEST1000",
+            prof: "LEE",
+            section: "001",
+            color: "#16a34a",
+            schedules: [{ date: "SAT" as const, time: "09:00-12:00", location: "E22-3001" }],
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText("SAT")).toBeTruthy();
+    expect(screen.queryByText("SUN")).toBeNull();
+    expect(screen.getByText("GEST1000-001")).toBeTruthy();
+  });
+
+  it("starts the grid earlier when a meeting starts before 08:00", () => {
+    render(
+      <WeekGrid
+        sections={[
+          {
+            key: "MATH1000|HO|001",
+            courseCode: "MATH1000",
+            prof: "HO",
+            section: "001",
+            color: "#7c3aed",
+            schedules: [{ date: "MON" as const, time: "07:00-08:00", location: "" }],
+          },
+        ]}
+      />,
+    );
+    const block = screen.getByText("MATH1000-001").closest("[role='button']") as HTMLElement;
+    expect(block.style.top).toBe("0px");
+  });
+
+  it("extends the grid when a meeting ends after 20:00", () => {
+    const view = render(
+      <WeekGrid
+        sections={[
+          {
+            key: "MATH1000|HO|001",
+            courseCode: "MATH1000",
+            prof: "HO",
+            section: "001",
+            color: "#7c3aed",
+            schedules: [{ date: "MON" as const, time: "19:00-21:00", location: "" }],
+          },
+        ]}
+      />,
+    );
+    const body = [...view.container.querySelectorAll<HTMLElement>(".grid")].find(
+      (node) => node.style.height,
+    );
+    expect(body?.style.height).toBe("780px");
+  });
+
+  it("adds Sunday while Monday through Friday remain", () => {
+    render(
+      <WeekGrid
+        sections={[
+          {
+            key: "GEST1000|LEE|001",
+            courseCode: "GEST1000",
+            prof: "LEE",
+            section: "001",
+            color: "#16a34a",
+            schedules: [{ date: "SUN" as const, time: "10:00-11:00", location: "E22-3001" }],
+          },
+        ]}
+      />,
+    );
+    for (const day of ["MON", "TUE", "WED", "THU", "FRI", "SUN"]) {
+      expect(screen.getByText(day)).toBeTruthy();
+    }
+    expect(screen.queryByText("SAT")).toBeNull();
+  });
 });

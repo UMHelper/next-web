@@ -1,10 +1,11 @@
 import { z } from "zod";
 
 import type { ConflictFit } from "@/lib/assistant/check-plan-conflicts";
+import { WEEKDAYS } from "@/lib/timetable/schema";
 
 export const DISCOVER_COURSE_CANDIDATES_TOOL_NAME = "discover_course_candidates";
 
-export const discoveryWeekdays = ["MON", "TUE", "WED", "THU", "FRI", "SAT"] as const;
+export const discoveryWeekdays = WEEKDAYS;
 export type DiscoveryWeekday = (typeof discoveryWeekdays)[number];
 
 export const discoveryPriorities = [

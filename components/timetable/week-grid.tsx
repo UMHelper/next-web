@@ -5,11 +5,23 @@ import { useRouter } from "next/navigation";
 
 import { buildReviewPath } from "@/lib/site";
 import { detectScheduleConflicts, timeToMinutes } from "@/lib/timetable/conflicts";
-import type { PlanSection } from "@/lib/timetable/schema";
+import { visibleWeekdays, type PlanSection } from "@/lib/timetable/schema";
 
-const DAYS = ["MON", "TUE", "WED", "THU", "FRI"] as const;
-const START_MINUTES = 8 * 60;
-const TOTAL_MINUTES = 12 * 60;
+const DEFAULT_START_MINUTES = 8 * 60;
+const DEFAULT_END_MINUTES = 20 * 60;
+
+export const weekGridHours = (sections: PlanSection[]) => {
+  let start = DEFAULT_START_MINUTES;
+  let end = DEFAULT_END_MINUTES;
+  for (const section of sections) {
+    for (const schedule of section.schedules) {
+      const [from, to] = schedule.time.split("-").map(timeToMinutes);
+      start = Math.min(start, Math.floor(from / 60) * 60);
+      end = Math.max(end, Math.ceil(to / 60) * 60);
+    }
+  }
+  return { start, end };
+};
 
 export default function WeekGrid({
   sections,
@@ -31,16 +43,15 @@ export default function WeekGrid({
     }
     return keys;
   }, [sections]);
+  const days = useMemo(() => visibleWeekdays(sections), [sections]);
+  const hours = useMemo(() => weekGridHours(sections), [sections]);
 
   const pixelsPerHour = mini ? 12 : compact ? 40 : 60;
-  const gridHeight = (TOTAL_MINUTES / 60) * pixelsPerHour;
+  const gridHeight = ((hours.end - hours.start) / 60) * pixelsPerHour;
+  const columns = { gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` };
 
   const openReviews = (courseCode: string, prof: string) => {
     router.push(buildReviewPath(courseCode, prof));
-  };
-
-  const activateBlock = (courseCode: string, prof: string) => {
-    openReviews(courseCode, prof);
   };
 
   return (
@@ -48,15 +59,18 @@ export default function WeekGrid({
       className={mini ? "w-full min-w-0" : compact ? "min-w-[560px]" : "min-w-[720px]"}
       aria-hidden={mini ? true : undefined}
     >
-      <div className="grid grid-cols-5 border-b border-border text-center text-xs font-semibold text-muted-foreground">
-        {DAYS.map((day) => (
+      <div
+        className="grid border-b border-border text-center text-xs font-semibold text-muted-foreground"
+        style={columns}
+      >
+        {days.map((day) => (
           <div key={day} className={mini ? "overflow-hidden py-1" : "py-2"}>
             {day}
           </div>
         ))}
       </div>
-      <div className="grid grid-cols-5" style={{ height: gridHeight }}>
-        {DAYS.map((day) => (
+      <div className="grid" style={{ ...columns, height: gridHeight }}>
+        {days.map((day) => (
           <div
             key={day}
             className={[
@@ -69,8 +83,8 @@ export default function WeekGrid({
                 .filter((schedule) => schedule.date === day)
                 .map((schedule, index) => {
                   const [start, end] = schedule.time.split("-");
-                  const startMinutes = timeToMinutes(start) - START_MINUTES;
-                  const endMinutes = timeToMinutes(end) - START_MINUTES;
+                  const startMinutes = timeToMinutes(start) - hours.start;
+                  const endMinutes = timeToMinutes(end) - hours.start;
                   const top = (startMinutes / 60) * pixelsPerHour;
                   const height = Math.max(
                     ((endMinutes - startMinutes) / 60) * pixelsPerHour,
@@ -107,7 +121,7 @@ export default function WeekGrid({
                       onKeyDown={(event) => {
                         if (event.key === "Enter" || event.key === " ") {
                           event.preventDefault();
-                          activateBlock(section.courseCode, section.prof);
+                          openReviews(section.courseCode, section.prof);
                         }
                       }}
                       className={[

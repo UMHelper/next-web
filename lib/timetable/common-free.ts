@@ -1,13 +1,12 @@
 import { minutesToTime, timeToMinutes } from "@/lib/timetable/conflicts";
-import type { PlanSection } from "@/lib/timetable/schema";
+import { visibleWeekdays, type PlanSection, type Weekday } from "@/lib/timetable/schema";
 
-const DAYS = ["MON", "TUE", "WED", "THU", "FRI"] as const;
 const START = 8 * 60;
 const END = 20 * 60;
 const MIN_GAP = 30;
 
 type Interval = { start: number; end: number };
-export type CommonFreeSlot = { date: (typeof DAYS)[number]; start: string; end: string };
+export type CommonFreeSlot = { date: Weekday; start: string; end: string };
 
 const merge = (intervals: Interval[]) => {
   const sorted = [...intervals].sort((a, b) => a.start - b.start);
@@ -44,7 +43,7 @@ export const computeCommonFree = (
 ): CommonFreeSlot[] => {
   const result: CommonFreeSlot[] = [];
 
-  for (const date of DAYS) {
+  for (const date of visibleWeekdays([...planA, ...planB])) {
     const busy = merge([...busyForDay(planA, date), ...busyForDay(planB, date)]);
     let cursor = START;
     for (const interval of busy) {

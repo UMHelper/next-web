@@ -78,7 +78,10 @@ vi.mock("@/lib/timetable/catalog-client", () => ({
 vi.mock("@/components/timetable/planner-provider", async () => {
   const { plannerState } = await import("@/tests/helpers/planner-state");
   return {
-    useTimetablePlanner: () => plannerState(undefined),
+    useTimetablePlanner: () => ({
+      ...plannerState(undefined),
+      currentTerm: { year: 2026, sem: 1 },
+    }),
   };
 });
 vi.mock("@/components/assistant/assistant-chat", () => ({

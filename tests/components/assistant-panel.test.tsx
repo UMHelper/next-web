@@ -82,7 +82,6 @@ import {
   buildTimetableContextPayload,
   serializeTimetableContext,
 } from "@/lib/assistant/timetable-context";
-import { plannerCurrentTerm } from "@/lib/timetable/current-term";
 import { FIXTURE_PLAN } from "@/tests/fixtures/timetable-plan";
 import { plannerState } from "@/tests/helpers/planner-state";
 
@@ -91,7 +90,10 @@ const tools = () => toolSpy.mock.calls.map(([definition]) => definition);
 
 beforeEach(() => {
   installFakeStorage();
-  plannerMock.mockReturnValue(plannerState(undefined));
+  plannerMock.mockReturnValue({
+    ...plannerState(undefined),
+    currentTerm: { year: 2026, sem: 1 },
+  });
   pathnameMock.mockReturnValue("/");
 });
 
@@ -140,7 +142,7 @@ describe("AssistantPanel", () => {
     );
     expect(timetableContext?.value).toBe(
       serializeTimetableContext(
-        buildTimetableContextPayload(plannerState(undefined), plannerCurrentTerm()),
+        buildTimetableContextPayload(plannerState(undefined), { year: 2026, sem: 1 }),
       ),
     );
 
@@ -159,7 +161,10 @@ describe("AssistantPanel", () => {
   });
 
   it("registers the timetable payload from the planner", () => {
-    plannerMock.mockReturnValue(plannerState(FIXTURE_PLAN));
+    plannerMock.mockReturnValue({
+      ...plannerState(FIXTURE_PLAN),
+      currentTerm: { year: 2026, sem: 1 },
+    });
 
     render(<AssistantPanel suppressed={false} />);
     const timetableContext = contexts().find(
@@ -167,13 +172,16 @@ describe("AssistantPanel", () => {
     );
     expect(timetableContext?.value).toBe(
       serializeTimetableContext(
-        buildTimetableContextPayload(plannerState(FIXTURE_PLAN), plannerCurrentTerm()),
+        buildTimetableContextPayload(plannerState(FIXTURE_PLAN), { year: 2026, sem: 1 }),
       ),
     );
   });
 
   it("re-registers the payload after a manual planner change", () => {
-    plannerMock.mockReturnValue(plannerState(FIXTURE_PLAN));
+    plannerMock.mockReturnValue({
+      ...plannerState(FIXTURE_PLAN),
+      currentTerm: { year: 2026, sem: 1 },
+    });
     const { rerender } = render(<AssistantPanel suppressed={false} />);
     const timetableValue = () =>
       contextSpy.mock.calls
@@ -182,7 +190,10 @@ describe("AssistantPanel", () => {
         .at(-1)?.value;
     const first = timetableValue();
 
-    plannerMock.mockReturnValue(plannerState({ ...FIXTURE_PLAN, name: "Updated plan" }));
+    plannerMock.mockReturnValue({
+      ...plannerState({ ...FIXTURE_PLAN, name: "Updated plan" }),
+      currentTerm: { year: 2026, sem: 1 },
+    });
     rerender(<AssistantPanel suppressed={false} />);
     const second = timetableValue();
 

@@ -3,7 +3,7 @@ import {
   minutesToTime,
   timeToMinutes,
 } from "@/lib/timetable/conflicts";
-import type { PlanSection, Weekday } from "@/lib/timetable/schema";
+import { visibleWeekdays, WEEKDAYS, type PlanSection, type Weekday } from "@/lib/timetable/schema";
 
 export const DAY_PARTS = {
   morning: { start: "08:00", end: "12:00" },
@@ -62,8 +62,6 @@ export type TimetableAnalysis = {
   busiestDays: Weekday[];
   duplicatesRemoved: number;
 };
-
-const WEEKDAYS: Weekday[] = ["MON", "TUE", "WED", "THU", "FRI"];
 
 const fnv1a32 = (input: string) => {
   let hash = 0x811c9dc5;
@@ -179,8 +177,9 @@ export const analyzeTimetable = (
     .map(sectionLabel)
     .sort();
 
+  const dayOrder = visibleWeekdays(deduped);
   const meetingsByDay = new Map<Weekday, AnalyzedMeeting[]>();
-  for (const day of WEEKDAYS) meetingsByDay.set(day, []);
+  for (const day of dayOrder) meetingsByDay.set(day, []);
 
   for (const section of deduped) {
     for (const schedule of section.schedules) {
@@ -190,7 +189,7 @@ export const analyzeTimetable = (
     }
   }
 
-  const days: DaySummary[] = WEEKDAYS.map((day) => {
+  const days: DaySummary[] = dayOrder.map((day) => {
     const meetings = [...(meetingsByDay.get(day) ?? [])].sort((a, b) => {
       const byStart = a.start.localeCompare(b.start);
       return byStart !== 0 ? byStart : a.label.localeCompare(b.label);

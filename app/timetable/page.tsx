@@ -11,11 +11,8 @@ import SectionList from "@/components/timetable/section-list";
 import WeekGrid from "@/components/timetable/week-grid";
 import { useTimetablePlanner } from "@/components/timetable/planner-provider";
 import { detectScheduleConflicts } from "@/lib/timetable/conflicts";
-
-const currentTerm = () => ({
-  year: Number(process.env.NEXT_PUBLIC_CURRENT_YEAR ?? 2026),
-  sem: Number(process.env.NEXT_PUBLIC_CURRENT_SEM ?? 1),
-});
+import { toast } from "@/lib/notify";
+import { PLANNER_TERM_UNAVAILABLE } from "@/lib/timetable/store";
 
 const TimetablePage = () => {
   const pathname = usePathname();
@@ -65,7 +62,9 @@ const TimetablePage = () => {
         </p>
         <button
           type="button"
-          onClick={() => createPlan("我的课表", currentTerm())}
+          onClick={() => {
+            if (!createPlan("我的课表")) toast.error(PLANNER_TERM_UNAVAILABLE);
+          }}
           className="mt-6 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground"
         >
           Create timetable
@@ -90,7 +89,9 @@ const TimetablePage = () => {
         plans={plans}
         activePlan={activePlan}
         onSelect={setActivePlan}
-        onCreate={() => createPlan(`我的课表 ${plans.length + 1}`, currentTerm())}
+        onCreate={() => {
+          if (!createPlan(`我的课表 ${plans.length + 1}`)) toast.error(PLANNER_TERM_UNAVAILABLE);
+        }}
         onRename={renamePlan}
         onDelete={deletePlan}
       />
