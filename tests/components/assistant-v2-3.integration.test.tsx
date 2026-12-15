@@ -433,6 +433,7 @@ vi.mock("@/components/timetable/planner-provider", async () => {
         deletePlan: h.mutate,
         renamePlan: h.mutate,
         setActivePlan: h.mutate,
+        currentTerm: { year: 2026, sem: 1 },
       };
     },
   };

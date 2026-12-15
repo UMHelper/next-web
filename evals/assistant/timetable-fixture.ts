@@ -1,7 +1,6 @@
 import { buildTimetableContextPayload } from "@/lib/assistant/timetable-context";
 import type { TimetableContextPayload } from "@/lib/assistant/timetable-context";
 import type { GetCourseInput, GetCourseOutput, GetCourseSectionsInput, GetCourseSectionsOutput } from "@/lib/mcp/schemas";
-import { plannerCurrentTerm } from "@/lib/timetable/current-term";
 import type { LocalPlan } from "@/lib/timetable/store";
 import { FIXTURE_CATALOG_SECTIONS, FIXTURE_PLAN } from "@/tests/fixtures/timetable-plan";
 import { plannerState } from "@/tests/helpers/planner-state";
@@ -67,7 +66,7 @@ export async function getCourse(input: GetCourseInput): Promise<GetCourseOutput>
 }
 
 export function timetablePayload(plan?: LocalPlan): TimetableContextPayload {
-  return buildTimetableContextPayload(plannerState(plan), plannerCurrentTerm());
+  return buildTimetableContextPayload(plannerState(plan), { year: 2026, sem: 1 });
 }
 
 export const DEFAULT_TIMETABLE_PLAN = FIXTURE_PLAN;

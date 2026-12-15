@@ -10,12 +10,11 @@ import {
   timetableDigest,
   timetableContextPayloadSchema,
 } from "@/lib/assistant/timetable-context";
-import { plannerCurrentTerm } from "@/lib/timetable/current-term";
 import { normalizePlanSection, TIMETABLE_LIMITS } from "@/lib/timetable/schema";
 import { FIXTURE_PLAN } from "@/tests/fixtures/timetable-plan";
 import { plannerState } from "@/tests/helpers/planner-state";
 
-const currentTerm = () => plannerCurrentTerm();
+const currentTerm = () => ({ year: 2026, sem: 1 });
 
 describe("buildTimetableContextPayload", () => {
   it.each([

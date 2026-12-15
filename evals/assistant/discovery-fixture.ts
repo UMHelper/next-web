@@ -22,7 +22,6 @@ import type {
   SearchCatalogToolInput,
 } from "@/lib/assistant/tool-schemas";
 import { absoluteUrl, buildCoursePath, buildReviewPath } from "@/lib/site";
-import { plannerCurrentTerm } from "@/lib/timetable/current-term";
 import type { LocalPlan } from "@/lib/timetable/store";
 import { normalizePlanSection } from "@/lib/timetable/schema";
 import { filterCoursesByTopicMatch, matchTopic } from "@/lib/assistant/discovery/topic-match";
@@ -746,7 +745,7 @@ export const NINE_CREDIT_PLAN: LocalPlan = {
 };
 
 export function timetablePayload(plan?: LocalPlan): TimetableContextPayload {
-  return buildTimetableContextPayload(plannerState(plan), plannerCurrentTerm());
+  return buildTimetableContextPayload(plannerState(plan), { year: 2026, sem: 1 });
 }
 
 export const DEFAULT_DISCOVERY_TIMETABLE = timetablePayload(undefined);

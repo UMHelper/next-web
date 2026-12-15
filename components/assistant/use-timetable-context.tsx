@@ -14,18 +14,23 @@ import {
   summarizeTimetablePreviews,
 } from "@/lib/assistant/timetable-previews";
 import { timetableVersion } from "@/lib/timetable/analysis";
-import { plannerCurrentTerm } from "@/lib/timetable/current-term";
 
 export function useTimetableContext() {
   const { agent } = useAgent();
-  const { activePlan, store, loadState, serverLoad } = useTimetablePlanner();
-  const value = useMemo(
-    () =>
-      serializeTimetableContext(
-        buildTimetableContextPayload({ store, activePlan, loadState, serverLoad }, plannerCurrentTerm()),
-      ),
-    [activePlan, store, loadState, serverLoad],
-  );
+  const { activePlan, store, loadState, serverLoad, currentTerm } = useTimetablePlanner();
+  const value = useMemo(() => {
+    if (!currentTerm) {
+      // Loading and unavailable digests are never compared against a term.
+      return serializeTimetableContext({
+        v: 1,
+        status: loadState === "signed_out" || serverLoad === "failed" ? "unavailable" : "loading",
+        currentTerm: { year: 0, sem: 0 },
+      });
+    }
+    return serializeTimetableContext(
+      buildTimetableContextPayload({ store, activePlan, loadState, serverLoad }, currentTerm),
+    );
+  }, [activePlan, currentTerm, store, loadState, serverLoad]);
 
   const currentVersion = useMemo(
     () => (activePlan ? timetableVersion(activePlan.payload.sections) : null),

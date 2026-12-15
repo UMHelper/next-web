@@ -1,11 +1,12 @@
 import React from "react";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { useUserMock, usePathnameMock, plannerMock } = vi.hoisted(() => ({
+const { useUserMock, usePathnameMock, plannerMock, toastErrorMock } = vi.hoisted(() => ({
   useUserMock: vi.fn(),
   usePathnameMock: vi.fn(() => "/timetable"),
   plannerMock: vi.fn(),
+  toastErrorMock: vi.fn(),
 }));
 
 vi.mock("@clerk/nextjs", () => ({
@@ -21,6 +22,12 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/timetable/planner-provider", () => ({
   useTimetablePlanner: plannerMock,
 }));
+
+vi.mock("@/lib/notify", () => ({
+  toast: { error: toastErrorMock, success: vi.fn(), info: vi.fn() },
+}));
+
+import { PLANNER_TERM_UNAVAILABLE } from "@/lib/timetable/store";
 
 import TimetablePage from "@/app/timetable/page";
 
@@ -131,5 +138,23 @@ describe("TimetablePage", () => {
     render(<TimetablePage />);
     expect(screen.getByRole("button", { name: "Create timetable" })).toBeTruthy();
     expect(screen.queryByText(/sign in to build and save/i)).toBeNull();
+  });
+
+  it("tells the student when the term has not loaded yet", () => {
+    useUserMock.mockReturnValue({ isLoaded: true, isSignedIn: true });
+    plannerMock.mockReturnValue({
+      store: emptyStore,
+      activePlan: undefined,
+      createPlan: vi.fn(() => null),
+      renamePlan: vi.fn(),
+      deletePlan: vi.fn(),
+      setActivePlan: vi.fn(),
+      removeSection: vi.fn(),
+      syncState: "idle",
+    });
+
+    render(<TimetablePage />);
+    fireEvent.click(screen.getByRole("button", { name: "Create timetable" }));
+    expect(toastErrorMock).toHaveBeenCalledWith(PLANNER_TERM_UNAVAILABLE);
   });
 });

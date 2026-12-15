@@ -31,7 +31,6 @@ import {
   serializeTimetableContext,
   buildTimetableContextPayload,
 } from "@/lib/assistant/timetable-context";
-import { plannerCurrentTerm } from "@/lib/timetable/current-term";
 import { FIXTURE_PLAN } from "@/tests/fixtures/timetable-plan";
 import { plannerState } from "@/tests/helpers/planner-state";
 import { PAGE_CONTEXT_DESCRIPTION } from "@/lib/assistant/page-context";
@@ -252,7 +251,7 @@ describe("createAssistantAgent", () => {
     ) => { context: Array<{ description: string; value: string }> };
     const run = vi.fn((input: unknown) => input);
     const payload = serializeTimetableContext(
-      buildTimetableContextPayload(plannerState(FIXTURE_PLAN), plannerCurrentTerm()),
+      buildTimetableContextPayload(plannerState(FIXTURE_PLAN), { year: 2026, sem: 1 }),
     );
     const timetableEntry = { description: TIMETABLE_CONTEXT_DESCRIPTION, value: payload };
 
@@ -274,12 +273,12 @@ describe("createAssistantAgent", () => {
     ) => { context: Array<{ description: string; value: string }> };
     const run = vi.fn((input: unknown) => input);
     const firstPayload = serializeTimetableContext(
-      buildTimetableContextPayload(plannerState(FIXTURE_PLAN), plannerCurrentTerm()),
+      buildTimetableContextPayload(plannerState(FIXTURE_PLAN), { year: 2026, sem: 1 }),
     );
     const secondPayload = serializeTimetableContext(
       buildTimetableContextPayload(
         plannerState({ ...FIXTURE_PLAN, name: "Changed plan name" }),
-        plannerCurrentTerm(),
+        { year: 2026, sem: 1 },
       ),
     );
 
@@ -309,7 +308,7 @@ describe("createAssistantAgent", () => {
     ) => { context: Array<{ description: string; value: string }> };
     const run = vi.fn((input: unknown) => input);
     const payload = serializeTimetableContext(
-      buildTimetableContextPayload(plannerState(FIXTURE_PLAN), plannerCurrentTerm()),
+      buildTimetableContextPayload(plannerState(FIXTURE_PLAN), { year: 2026, sem: 1 }),
     );
     const messages = [
       { role: "user", content: "What if I take MATH1010 section 001?" },
