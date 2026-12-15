@@ -56,4 +56,23 @@ describe("timetable plan list term", () => {
       ["sem", 1],
     ]);
   });
+
+  it("filters by year only and still returns the config term", async () => {
+    const response = await GET(new Request("http://localhost/api/timetable/plans?year=2025"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ plans: [], currentTerm: { year: 2026, sem: 2 } });
+    expect(eqCalls).toEqual([
+      ["owner_clerk_id", "user_1"],
+      ["year", 2025],
+    ]);
+  });
+
+  it("rejects a non-numeric year instead of listing every term", async () => {
+    const response = await GET(new Request("http://localhost/api/timetable/plans?year=abc"));
+    expect(response.status).toBe(400);
+    expect(eqCalls).toEqual([]);
+    expect(await response.json()).toEqual({
+      error: { code: "invalid_request", message: "Invalid year" },
+    });
+  });
 });

@@ -8,6 +8,12 @@ import { createPlanSchema } from "@/lib/validation/timetable";
 
 export const dynamic = "force-dynamic";
 
+const parseTermParam = (value: string): number | null => {
+  if (!/^\d+$/.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) ? parsed : null;
+};
+
 export async function GET(request: Request) {
   const { userId } = await auth();
   if (!userId) return apiError("unauthorized", "Sign in required", 401);
@@ -18,22 +24,30 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const requestedYear = searchParams.get("year");
   const requestedSem = searchParams.get("sem");
-  const year = requestedYear === null ? currentTerm.year : Number(requestedYear);
-  const sem =
-    requestedYear === null
-      ? currentTerm.sem
-      : requestedSem === null
-        ? Number.NaN
-        : Number(requestedSem);
+
+  let year = currentTerm.year;
+  let sem: number | undefined = currentTerm.sem;
+  if (requestedYear !== null) {
+    const parsedYear = parseTermParam(requestedYear);
+    if (parsedYear === null) return apiError("invalid_request", "Invalid year", 400);
+    year = parsedYear;
+    if (requestedSem === null) {
+      sem = undefined;
+    } else {
+      const parsedSem = parseTermParam(requestedSem);
+      if (parsedSem === null) return apiError("invalid_request", "Invalid semester", 400);
+      sem = parsedSem;
+    }
+  }
 
   let query = supabaseAdmin
     .from("timetable_plan")
     .select("*")
     .eq("owner_clerk_id", userId)
-    .order("updated_at", { ascending: false });
+    .order("updated_at", { ascending: false })
+    .eq("year", year);
 
-  if (Number.isFinite(year)) query = query.eq("year", year);
-  if (Number.isFinite(sem)) query = query.eq("sem", sem);
+  if (sem !== undefined) query = query.eq("sem", sem);
 
   const { data, error } = await query;
   if (error) {

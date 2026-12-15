@@ -148,6 +148,36 @@ describe("parseTimetableContext", () => {
     }
   });
 
+  it("accepts a digest section that meets on Saturday or Sunday", () => {
+    const weekend = {
+      ...FIXTURE_PLAN.payload.sections[0]!,
+      schedules: [
+        { date: "SAT" as const, time: "09:00-10:00", location: "E11" },
+        { date: "SUN" as const, time: "10:00-11:00", location: "E11" },
+      ],
+    };
+    const state = parseTimetableContext(
+      serializeTimetableContext({
+        v: 1,
+        status: "ready",
+        currentTerm: { year: 2026, sem: 1 },
+        plan: {
+          name: "Weekend",
+          year: 2026,
+          sem: 1,
+          sections: [weekend],
+        },
+      }),
+    );
+    expect(state.status).toBe("ready");
+    if (state.status === "ready") {
+      expect(state.plan.sections[0]?.schedules.map((schedule) => schedule.date)).toEqual([
+        "SAT",
+        "SUN",
+      ]);
+    }
+  });
+
   const badColorPayload = serializeTimetableContext({
     v: 1,
     status: "ready",

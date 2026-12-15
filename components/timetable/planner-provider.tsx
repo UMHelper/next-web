@@ -150,7 +150,7 @@ export const TimetablePlannerProvider = ({
   const [serverLoad, setServerLoad] = useState<PlannerServerLoad>("pending");
   const storeRef = useRef(store);
   const flushTimer = useRef<ReturnType<typeof setTimeout>>();
-  const flushingRef = useRef(false);
+  const flushPromiseRef = useRef<Promise<void> | null>(null);
   const userIdRef = useRef(userId);
   const flushGenerationRef = useRef(0);
 
@@ -174,9 +174,12 @@ export const TimetablePlannerProvider = ({
     [persist],
   );
 
-  const flushOutbox = useCallback(async () => {
+  const flushOutbox = useCallback((): Promise<void> => {
     const ownerUserId = userIdRef.current;
-    if (!ownerUserId || flushingRef.current) return;
+    if (!ownerUserId) return Promise.resolve();
+    const inFlight = flushPromiseRef.current;
+    if (inFlight) return inFlight;
+
     const generation = flushGenerationRef.current;
     const stillOwned = () =>
       userIdRef.current === ownerUserId && flushGenerationRef.current === generation;
@@ -192,104 +195,129 @@ export const TimetablePlannerProvider = ({
         ),
       };
       updateStore(next);
-      return;
+      return Promise.resolve();
     }
 
-    flushingRef.current = true;
-    try {
-      let current = storeRef.current;
+    let resolveRun: () => void = () => {};
+    const run = new Promise<void>((resolve) => {
+      resolveRun = resolve;
+    });
+    flushPromiseRef.current = run;
 
-      while (current.outbox.length > 0) {
-        if (!stillOwned()) break;
+    const applyMutation = (
+      clientRef: string,
+      mutationId: string,
+      patch: Partial<LocalPlan> | "delete",
+      snapshot?: LocalPlan,
+    ) => {
+      const fresh = storeRef.current;
+      if (patch === "delete") {
+        const removed = removePlanLocal(fresh, clientRef);
+        updateStore({
+          ...removed,
+          outbox: removed.outbox.filter((item) => item.id !== mutationId),
+        });
+        return;
+      }
 
-        const mutation = current.outbox[0];
-        const plan = current.plans[mutation.clientRef];
+      const base = fresh.plans[clientRef] ?? snapshot;
+      updateStore({
+        ...fresh,
+        plans: base
+          ? {
+              ...fresh.plans,
+              [clientRef]: { ...base, ...patch },
+            }
+          : fresh.plans,
+        outbox: fresh.outbox.filter((item) => item.id !== mutationId),
+      });
+    };
 
-        try {
-          if (mutation.type === "create_plan" && plan) {
-            const serverPlan = await createPlanApi({
-              clientRef: plan.clientRef,
-              name: plan.name,
-              year: plan.year,
-              sem: plan.sem,
-              payload: plan.payload,
-            });
-            if (!stillOwned()) break;
-            current = {
-              ...current,
-              plans: {
-                ...current.plans,
-                [plan.clientRef]: {
-                  ...plan,
+    void (async () => {
+      try {
+        while (storeRef.current.outbox.length > 0) {
+          if (!stillOwned()) break;
+
+          const mutation = storeRef.current.outbox[0];
+          const plan = storeRef.current.plans[mutation.clientRef];
+
+          try {
+            if (mutation.type === "create_plan" && plan) {
+              const serverPlan = await createPlanApi({
+                clientRef: plan.clientRef,
+                name: plan.name,
+                year: plan.year,
+                sem: plan.sem,
+                payload: plan.payload,
+              });
+              if (!stillOwned()) break;
+              applyMutation(
+                plan.clientRef,
+                mutation.id,
+                {
                   serverId: serverPlan.id,
                   revision: serverPlan.revision,
                   updatedAt: serverPlan.updated_at,
                   syncState: "idle",
                 },
-              },
-              outbox: current.outbox.filter((item) => item.id !== mutation.id),
-            };
-          } else if (mutation.type === "update_plan" && plan?.serverId) {
-            const serverPlan = await updatePlanApi(plan.serverId, {
-              baseRevision: mutation.baseRevision,
-              name: mutation.name,
-              payload: mutation.payload,
-            });
-            if (!stillOwned()) break;
-            current = {
-              ...current,
-              plans: {
-                ...current.plans,
-                [plan.clientRef]: {
-                  ...plan,
+                plan,
+              );
+            } else if (mutation.type === "update_plan" && plan?.serverId) {
+              const serverPlan = await updatePlanApi(plan.serverId, {
+                baseRevision: mutation.baseRevision,
+                name: mutation.name,
+                payload: mutation.payload,
+              });
+              if (!stillOwned()) break;
+              applyMutation(
+                plan.clientRef,
+                mutation.id,
+                {
                   name: serverPlan.name,
                   payload: serverPlan.payload,
                   revision: serverPlan.revision,
                   updatedAt: serverPlan.updated_at,
                   syncState: "idle",
                 },
-              },
-              outbox: current.outbox.filter((item) => item.id !== mutation.id),
-            };
-          } else if (mutation.type === "delete_plan" && plan?.serverId) {
-            await deletePlanApi(plan.serverId);
-            if (!stillOwned()) break;
-            current = removePlanLocal(current, plan.clientRef);
-            current.outbox = current.outbox.filter(
-              (item) => item.id !== mutation.id,
-            );
-          } else {
-            current = {
-              ...current,
-              outbox: current.outbox.filter((item) => item.id !== mutation.id),
-            };
+                plan,
+              );
+            } else if (mutation.type === "delete_plan" && plan?.serverId) {
+              await deletePlanApi(plan.serverId);
+              if (!stillOwned()) break;
+              applyMutation(plan.clientRef, mutation.id, "delete");
+            } else {
+              const fresh = storeRef.current;
+              updateStore({
+                ...fresh,
+                outbox: fresh.outbox.filter((item) => item.id !== mutation.id),
+              });
+            }
+          } catch (error) {
+            const conflict = error instanceof TimetableApiError && error.status === 409;
+            if (stillOwned() && plan) {
+              const fresh = storeRef.current;
+              const base = fresh.plans[plan.clientRef] ?? plan;
+              updateStore({
+                ...fresh,
+                plans: {
+                  ...fresh.plans,
+                  [plan.clientRef]: {
+                    ...base,
+                    syncState: conflict ? ("conflict" as const) : ("error" as const),
+                  },
+                },
+              });
+            }
+            break;
           }
-
-          if (!stillOwned()) break;
-          updateStore(current);
-        } catch (error) {
-          const conflict = error instanceof TimetableApiError && error.status === 409;
-          const failedPlan = plan
-            ? {
-                ...plan,
-                syncState: conflict ? ("conflict" as const) : ("error" as const),
-              }
-            : undefined;
-
-          if (stillOwned()) {
-            updateStore({
-              ...current,
-              plans: failedPlan
-                ? { ...current.plans, [plan!.clientRef]: failedPlan }
-                : current.plans,
-            });
-          }
-          break;
         }
+      } finally {
+        if (flushPromiseRef.current === run) flushPromiseRef.current = null;
+        resolveRun();
       }
-    } finally {
-      flushingRef.current = false;
-    }
+    })();
+
+    return run;
   }, [updateStore]);
 
   const scheduleFlush = useCallback(() => {
@@ -523,12 +551,14 @@ export const TimetablePlannerProvider = ({
 
   const activePlan = useMemo(() => {
     if (!currentTerm) return undefined;
-    const activeRef =
-      store.activePlanByTerm[termKey(currentTerm.year, currentTerm.sem)] ??
-      Object.values(store.plans).find(
-        (plan) => plan.year === currentTerm.year && plan.sem === currentTerm.sem,
-      )?.clientRef;
-    return activeRef ? store.plans[activeRef] : undefined;
+    const activeRef = store.activePlanByTerm[termKey(currentTerm.year, currentTerm.sem)];
+    const pointed = activeRef ? store.plans[activeRef] : undefined;
+    if (pointed && pointed.year === currentTerm.year && pointed.sem === currentTerm.sem) {
+      return pointed;
+    }
+    return Object.values(store.plans).find(
+      (plan) => plan.year === currentTerm.year && plan.sem === currentTerm.sem,
+    );
   }, [currentTerm, store]);
 
   const loadState = useMemo((): PlannerLoadState => {
