@@ -9,7 +9,7 @@ import {
 import { afterEach } from "vitest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createEmptyStore, upsertPlanLocal } from "@/lib/timetable/store";
+import { createEmptyStore, queueMutation, upsertPlanLocal } from "@/lib/timetable/store";
 
 const { useUserMock, createPlanMock } = vi.hoisted(() => ({
   useUserMock: vi.fn((): { user: { id: string } | null; isLoaded: boolean } => ({
@@ -492,6 +492,120 @@ describe("TimetablePlannerProvider", () => {
 
       await waitFor(() => {
         expect(screen.getByTestId("plan-name").textContent).toBe("Semester 2");
+      });
+      expect(String(fetchMock.mock.calls[0][0])).toBe("/api/timetable/plans");
+    } finally {
+      onLine.mockRestore();
+    }
+  });
+
+  it("keeps the server term when a queued create resolves after listPlans", async () => {
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const localRef = "local-offline-plan";
+    const serverTerm = { year: 2026, sem: 2 };
+    const stored = queueMutation(
+      upsertPlanLocal(createEmptyStore(), {
+        clientRef: localRef,
+        name: "离线课表",
+        year: 2025,
+        sem: 1,
+        payload: { schemaVersion: 1, sections: [] },
+        revision: 0,
+        syncState: "offline",
+      }),
+      { type: "create_plan", clientRef: localRef, baseRevision: 0 },
+    );
+    expect(stored.currentTerm).toBeUndefined();
+    expect(stored.outbox.map((mutation) => mutation.type)).toEqual(["create_plan"]);
+    window.localStorage.setItem(storageKey("user_1"), JSON.stringify(stored));
+
+    const serverPlan = {
+      id: 2,
+      client_ref: "server-term",
+      owner_clerk_id: "user_1",
+      name: "Semester 2",
+      year: serverTerm.year,
+      sem: serverTerm.sem,
+      payload: { schemaVersion: 1, sections: [] },
+      schema_version: 1,
+      revision: 1,
+      share_token: null,
+      share_token_created_at: null,
+      created_at: "2026-12-01T00:00:00Z",
+      updated_at: "2026-12-01T00:00:00Z",
+    };
+    const plansResponse = () =>
+      new Response(JSON.stringify({ plans: [serverPlan], currentTerm: serverTerm }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    const queuedCreate = {
+      ...serverPlan,
+      id: 99,
+      client_ref: localRef,
+      name: "离线课表",
+      year: 2025,
+      sem: 1,
+    };
+
+    let plansGetStarted = false;
+    let resolvePlansGet: (response: Response) => void = () => {};
+    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (String(input) === "/api/timetable/plans" && method === "GET") {
+        plansGetStarted = true;
+        return new Promise<Response>((resolve) => {
+          resolvePlansGet = resolve;
+        });
+      }
+      return new Response(null, { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    let resolveCreatePlan: (plan: typeof serverPlan) => void = () => {};
+    createPlanMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveCreatePlan = resolve;
+        }),
+    );
+
+    try {
+      render(
+        <TimetablePlannerProvider>
+          <Consumer />
+        </TimetablePlannerProvider>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId("server-load").textContent).toBe("failed");
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      onLine.mockReturnValue(true);
+      window.dispatchEvent(new Event("online"));
+
+      await waitFor(() => expect(createPlanMock).toHaveBeenCalled());
+
+      // Overlap: fulfill listPlans before the queued create, so a stale flush
+      // snapshot would drop the server term. No overlap: release the create
+      // first, then fulfill the GET that starts after the flush.
+      if (plansGetStarted) {
+        resolvePlansGet(plansResponse());
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        resolveCreatePlan(queuedCreate);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      } else {
+        resolveCreatePlan(queuedCreate);
+        await waitFor(() => expect(plansGetStarted).toBe(true));
+        resolvePlansGet(plansResponse());
+      }
+
+      await waitFor(() => {
+        expect(screen.getByTestId("plan-name").textContent).toBe("Semester 2");
+        expect(screen.getByTestId("server-load").textContent).toBe("ok");
+        const persisted = JSON.parse(window.localStorage.getItem(storageKey("user_1"))!);
+        expect(persisted.currentTerm).toEqual(serverTerm);
       });
       expect(String(fetchMock.mock.calls[0][0])).toBe("/api/timetable/plans");
     } finally {

@@ -372,8 +372,10 @@ export const TimetablePlannerProvider = ({
     }
 
     const onOnline = () => {
-      void flushOutbox();
-      if (!storeRef.current.currentTerm) void loadServer();
+      void (async () => {
+        await flushOutbox();
+        if (!storeRef.current.currentTerm) await loadServer();
+      })();
     };
     window.addEventListener("online", onOnline);
     return () => {
