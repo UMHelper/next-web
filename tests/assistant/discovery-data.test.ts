@@ -8,6 +8,7 @@ import {
   IN_CHUNK,
   loadDiscoveryPool,
   loadReviewTexts,
+  loadSectionPoolForCodes,
   MAX_POOL_COURSES,
   type SupabaseLike,
 } from "@/lib/assistant/data/discovery";
@@ -317,5 +318,81 @@ describe("loadReviewTexts", () => {
     await expect(loadReviewTexts([1], signal, client)).rejects.toMatchObject({
       code: "temporarily_unavailable",
     });
+  });
+});
+
+describe("loadSectionPoolForCodes", () => {
+  it("maps old codes to the current course and loads only this term's offers", async () => {
+    const client = createRecordingClient({
+      course_equivalences: {
+        data: [{ primary_code: "CISC3001", equivalent_code: "CISC3000" }],
+        error: null,
+      },
+      course_catalog: {
+        data: [{ ...catalogRow, New_code: "CISC3001", equivalent_codes: ["CISC3000"] }],
+        error: null,
+      },
+      prof_with_course: {
+        data: [
+          { id: 10, course_id: "CISC3000", prof_id: "CHAN TAI MAN", comments: 1, result: 4, grade: 3, hard: 3, reward: 3 },
+        ],
+        error: null,
+      },
+      offer: {
+        data: [
+          {
+            course_id: 10,
+            section: "001",
+            schedule: [{ time_location: [{ date: "MON", times: "09:00-10:15", location: "E11-1001" }] }],
+          },
+        ],
+        error: null,
+      },
+    });
+
+    const { pool, primaryByCode } = await loadSectionPoolForCodes(
+      ["cisc3000", "GEST1000"],
+      { year: 2026, sem: 2 },
+      signal,
+      client,
+    );
+
+    expect(primaryByCode.get("CISC3000")).toBe("CISC3001");
+    expect(primaryByCode.get("GEST1000")).toBe("GEST1000");
+    expect(pool.courses.map((course) => course.courseCode)).toEqual(["CISC3001"]);
+    expect(pool.instructorRows).toEqual([
+      expect.objectContaining({ pwcId: 10, courseCode: "CISC3001", instructor: "CHAN TAI MAN" }),
+    ]);
+    expect(pool.offers).toHaveLength(1);
+    expect(client.callsFor("course_equivalences")).toContainEqual({
+      method: "in",
+      args: ["equivalent_code", ["CISC3000", "GEST1000"]],
+    });
+    expect(client.callsFor("course_catalog")).toContainEqual({
+      method: "in",
+      args: ["New_code", ["CISC3001", "GEST1000"]],
+    });
+    expect(client.callsFor("offer")).toEqual(
+      expect.arrayContaining([
+        { method: "eq", args: ["year", 2026] },
+        { method: "eq", args: ["sem", 2] },
+      ]),
+    );
+  });
+
+  it("makes no queries for an empty list", async () => {
+    const client = createRecordingClient({});
+    const { pool } = await loadSectionPoolForCodes([], { year: 2026, sem: 2 }, signal, client);
+    expect(pool.courses).toEqual([]);
+    expect(client.fromTables).toEqual([]);
+  });
+
+  it("reports the catalogue as unavailable when a query fails", async () => {
+    const client = createRecordingClient({
+      course_equivalences: { data: null, error: { message: "boom" } },
+    });
+    await expect(
+      loadSectionPoolForCodes(["CISC3001"], { year: 2026, sem: 2 }, signal, client),
+    ).rejects.toBeInstanceOf(McpToolError);
   });
 });

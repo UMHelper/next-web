@@ -351,6 +351,69 @@ async function readOffers(
   return offers;
 }
 
+export async function loadSectionPoolForCodes(
+  codes: string[],
+  term: { year: number; sem: number },
+  signal: AbortSignal,
+  client: SupabaseLike = supabaseServer,
+): Promise<{ pool: DiscoveryPool; primaryByCode: Map<string, string> }> {
+  const requested = [...new Set(codes.map((code) => code.trim().toUpperCase()).filter(Boolean))];
+  const primaryByCode = new Map<string, string>(requested.map((code) => [code, code]));
+  const emptyPool: DiscoveryPool = {
+    term,
+    totalMatchingCourses: 0,
+    truncated: false,
+    excludedCodesMatched: 0,
+    offersTruncated: false,
+    courses: [],
+    instructorRows: [],
+    offers: [],
+  };
+  if (requested.length === 0) return { pool: emptyPool, primaryByCode };
+
+  const equivalences = await client
+    .from("course_equivalences")
+    .select("primary_code,equivalent_code")
+    .in("equivalent_code", requested)
+    .order("primary_code", { ascending: true })
+    .abortSignal(signal);
+  if (equivalences.error) throw new McpToolError("temporarily_unavailable");
+  for (const row of toRows(equivalences.data)) {
+    const equivalent = readText(row.equivalent_code)?.toUpperCase();
+    const primary = readText(row.primary_code)?.toUpperCase();
+    if (equivalent && primary && primaryByCode.get(equivalent) === equivalent) {
+      primaryByCode.set(equivalent, primary);
+    }
+  }
+
+  const primaries = [...new Set(primaryByCode.values())];
+  const catalog = await client
+    .from("course_catalog")
+    .select(CATALOG_COLUMNS_BASE)
+    .in("New_code", primaries)
+    .abortSignal(signal);
+  if (catalog.error) throw new McpToolError("temporarily_unavailable");
+  const courses = toRows(catalog.data)
+    .map((row) => projectPoolCourse(row, false))
+    .filter((course): course is PoolCourse => course !== null);
+  if (courses.length === 0) return { pool: emptyPool, primaryByCode };
+
+  const instructorRows = await readInstructorRows(courses, signal, client);
+  const offers = await readOffers([...new Set(instructorRows.map((row) => row.pwcId))], term, signal, client);
+
+  return {
+    pool: {
+      ...emptyPool,
+      totalMatchingCourses: courses.length,
+      offersTruncated: offers.length >= MAX_OFFER_ROWS,
+      courses,
+      instructorRows,
+      offers,
+    },
+    primaryByCode,
+  };
+}
+
 function reviewTextsFromRow(row: Record<string, unknown>): string[] {
   const texts: string[] = [];
   const content = readText(row.content);
