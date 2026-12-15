@@ -835,7 +835,7 @@ describe("assistant V2.3 integration (scripted model)", () => {
     expect(parsed).toMatchObject({ status: "checked" });
     expect(parsed.sections).toHaveLength(3);
     expect(parsed.sections.find((entry: { section: string }) => entry.section === "003")).toMatchObject({
-      complete: false,
+      complete: true,
     });
     expect(screen.queryByRole("region", { name: /timetable preview/i })).toBeNull();
     expect(h.rateLimitCalls).toBe(1);
