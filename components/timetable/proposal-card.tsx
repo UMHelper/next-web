@@ -142,9 +142,10 @@ export default function ProposalCard({
     return "pending";
   })();
 
-  const shown = discarded
-    ? null
-    : (approved?.snapshot ?? (!emptyImport && computed.status === "ready" ? computed : null));
+  const shown =
+    status === "discarded"
+      ? null
+      : (approved?.snapshot ?? (!emptyImport && computed.status === "ready" ? computed : null));
   const addedKeys = useMemo(
     () => new Set(shown?.sections.filter((item) => item.change === "added").map((item) => item.key) ?? []),
     [shown],
@@ -273,7 +274,13 @@ export default function ProposalCard({
         )}
         {status === "sync_conflict" && approved && (
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => void resolveConflict(approved.clientRef, "keepLocal")}>
+            <Button
+              size="sm"
+              onClick={() => {
+                setDiscarded(false);
+                void resolveConflict(approved.clientRef, "keepLocal");
+              }}
+            >
               Keep this version
             </Button>
             <Button

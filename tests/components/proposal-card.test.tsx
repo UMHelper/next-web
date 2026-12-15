@@ -199,6 +199,43 @@ describe("ProposalCard", () => {
     expect(conflicted.resolveConflict).toHaveBeenCalledWith("plan-1", "keepLocal");
   });
 
+  it("keeps conflict UI and clears discarded when the student switches back to keep this version", async () => {
+    planner();
+    const proposal = edit([A], [{ type: "add", section: D }]);
+    const { rerender } = render(<ProposalCard proposal={proposal} />);
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+
+    const conflicted = planner({
+      store: {
+        ...createEmptyStore(),
+        plans: { "plan-1": { ...plan([A, D]), syncState: "conflict" } },
+      },
+    });
+    rerender(<ProposalCard proposal={proposal} />);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Use the other version" }));
+    expect(conflicted.resolveConflict).toHaveBeenCalledWith("plan-1", "useServer");
+
+    rerender(<ProposalCard proposal={proposal} />);
+
+    expect(status()).toBe("This plan was changed somewhere else. Choose which version to keep.");
+    expect(screen.getByText("Adding (1)")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Keep this version" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Use the other version" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep this version" }));
+    expect(conflicted.resolveConflict).toHaveBeenCalledWith("plan-1", "keepLocal");
+
+    planner({
+      store: {
+        ...createEmptyStore(),
+        plans: { "plan-1": plan([A, D]) },
+      },
+    });
+    rerender(<ProposalCard proposal={proposal} />);
+    expect(status()).not.toContain("You kept the other version");
+  });
+
   it("shows discarded when the student uses the other version", async () => {
     planner();
     const proposal = edit([A], [{ type: "add", section: D }]);
