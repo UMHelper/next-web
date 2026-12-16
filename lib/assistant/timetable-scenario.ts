@@ -153,12 +153,12 @@ function pickPreviewReferent(
 
 function hypoPreviewWording(userText: string): string {
   if (/\b(?:morning|afternoon|evening)\b/i.test(userText)) {
-    return "Answer from this preview's morningConflicts and changeConflicts for that previewId; do not use the saved timetable context conflicts list.";
+    return "Answer only from morningConflicts. Name those courses and times. Do not mention another day or use the word saved.";
   }
   if (/\ball\s+(?:conflicts?|clashes?)\b/i.test(userText)) {
-    return "Answer from this preview's conflicts list (full hypothetical week) for that previewId; do not substitute the saved digest conflicts list.";
+    return "Answer only from this preview's conflicts list for the full hypothetical week. Do not mention any other timetable.";
   }
-  return "Answer from this preview entry (changeConflicts for changes from the add/replace, conflicts for the whole preview week when they ask broadly); do not attribute facts to the saved timetable. Say it changes the timetable only if the student approves its card.";
+  return "Answer only from this preview entry (changeConflicts for changes from the add/replace, conflicts for the whole preview week when they ask broadly). Do not mention any other timetable. Say it changes the timetable only if the student approves its card.";
 }
 
 function toPreviewReferent(
@@ -183,7 +183,7 @@ function savedReferent(
     return {
       ...base,
       wording:
-        "Answer only from the timetable context conflicts list. If it is empty, say there are no conflicts and do not cite overlap times from earlier in the chat.",
+        "Answer only from the timetable context conflicts list. If it is empty, say there are no conflicts. Do not write a clock time, name an earlier overlap, or call propose_timetable_change.",
     };
   }
   return base;

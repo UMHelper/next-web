@@ -42,6 +42,7 @@ const READ_ONLY_TOOL_ALLOWLIST = new Set([
   "present_response",
   "check_plan_conflicts",
   "propose_timetable_change",
+  "discover_course_candidates",
   "navigate",
   "filter_catalog_results",
   // CopilotKit agent runtime (read-only state sync; not a planner write)
