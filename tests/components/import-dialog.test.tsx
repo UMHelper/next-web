@@ -54,7 +54,7 @@ describe("ImportDialog", () => {
     expect(resolveImportMock).toHaveBeenCalledWith(SIWEB_SAMPLE_PAIRS);
     const shown = screen.getByTestId("proposal").textContent ?? "";
     expect(shown).toContain('"reason":"not_offered"');
-    expect(shown).not.toContain("CHAN TAI MAN");
+    expect(shown).not.toContain("LEONG KIT YEE");
   });
 
   it("explains when nothing is found", () => {

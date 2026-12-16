@@ -280,7 +280,7 @@ describe("AssistantChat pasted timetable", () => {
     await waitFor(() => expect(mocks.runAgent).toHaveBeenCalled());
     const sent = JSON.stringify(mocks.agent.addMessage.mock.calls);
     expect(sent).toContain("Import my timetable from SI WEB.");
-    for (const leaked of ["CHAN TAI MAN", "DC123456", "dc123456", "CISC3001", "Software Engineering"]) {
+    for (const leaked of ["LEONG KIT YEE", "DC123456", "dc123456", "CISC3001", "Software Engineering"]) {
       expect(sent).not.toContain(leaked);
     }
     expect(screen.queryByText(/Timetable detected/)).toBeNull();

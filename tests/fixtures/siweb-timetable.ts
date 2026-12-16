@@ -2,7 +2,7 @@
 // (`CODE (SEC)`). Not real student data.
 export const SIWEB_TIMETABLE_SAMPLE = [
   "Student Information",
-  "Name\tCHAN TAI MAN",
+  "Name\tLEONG KIT YEE",
   "Student ID\tDC123456",
   "Programme\tBachelor of Science in Computer Science",
   "Timetable for 2026/2027 Semester 2",

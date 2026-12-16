@@ -1,5 +1,5 @@
 import type { LanguageModelV3Prompt, LanguageModelV3StreamPart } from "@ai-sdk/provider";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime";
 import { MockLanguageModelV3, simulateReadableStream } from "ai/test";
 import { Request as NativeRequest } from "undici";
@@ -11,6 +11,7 @@ import { PREVIEW_TIMETABLE_TOOL_NAME } from "@/lib/assistant/timetable-preview";
 import type { PlannerReadState } from "@/lib/assistant/timetable-context";
 import { absoluteUrl, buildCoursePath, buildReviewPath } from "@/lib/site";
 import { FIXTURE_CATALOG_SECTIONS, FIXTURE_PLAN } from "@/tests/fixtures/timetable-plan";
+import { SIWEB_SAMPLE_PAIRS, SIWEB_TIMETABLE_SAMPLE } from "@/tests/fixtures/siweb-timetable";
 import { normalizePlanSection } from "@/lib/timetable/schema";
 
 /**
@@ -80,6 +81,7 @@ const h = vi.hoisted(() => ({
   plan: undefined as unknown,
   plannerOverrides: undefined as Partial<PlannerReadState> | undefined,
   mutate: vi.fn(),
+  setPlanSections: vi.fn(() => ({ ok: true })),
 }));
 
 const nav = vi.hoisted(() => {
@@ -276,6 +278,7 @@ vi.mock("@/lib/assistant/tools", async (importOriginal) => {
     getInstructorOutputSchema,
   } = await import("@/lib/mcp/schemas");
   const { bindCourseToolArgs } = await import("@/lib/assistant/course-referent");
+  const { normalizePlanSection: buildSection } = await import("@/lib/timetable/schema");
   const { createPresentationLedger, executePresentResponse } = await import("@/lib/assistant/presentation");
   type CourseReferent = import("@/lib/assistant/course-referent").CourseReferent;
   type TimetableSlot = import("@/lib/assistant/timetable-context").TimetableSlot;
@@ -299,6 +302,20 @@ vi.mock("@/lib/assistant/tools", async (importOriginal) => {
       return { ...match, sectionDataComplete: true };
     },
     loadCatalogTerm: async () => ({ year: 2026, sem: 1 }),
+    resolveImport: async (pairs: Array<{ courseCode: string; section: string }>, term: { year: number; sem: number }) => ({
+      term,
+      resolved: pairs.map((pair) =>
+        buildSection({
+          courseCode: pair.courseCode,
+          prof: "FIXTURE",
+          section: pair.section,
+          schedules: [{ date: "FRI", time: "09:00-10:15", location: "E11-1001" }],
+        }),
+      ),
+      notOffered: [],
+      duplicates: [],
+      noMeetingTimes: [],
+    }),
   };
 
   return {
@@ -430,6 +447,8 @@ vi.mock("@/components/timetable/planner-provider", async () => {
         replaceSection: h.mutate,
         removeSection: h.mutate,
         createPlan: h.mutate,
+        setPlanSections: h.setPlanSections,
+        resolveConflict: h.mutate,
         deletePlan: h.mutate,
         renamePlan: h.mutate,
         setActivePlan: h.mutate,
@@ -667,6 +686,12 @@ function v23Brain(call: ModelCall): Step {
   if (/What's on my timetable/i.test(call.lastUser)) {
     return { text: "Your plan is in the digest." };
   }
+  if (/Drop ECON1001/i.test(call.lastUser)) {
+    return { tool: PREVIEW_TIMETABLE_TOOL_NAME, input: { remove: [{ code: "ECON1001" }] } };
+  }
+  if (/Import my timetable from SI WEB/i.test(call.lastUser)) {
+    return { tool: PREVIEW_TIMETABLE_TOOL_NAME, input: { source: "pasted_import" } };
+  }
   return { text: "ok" };
 }
 
@@ -766,6 +791,7 @@ beforeEach(() => {
   plannerSync.listeners.clear();
   plannerSync.bump();
   h.mutate.mockClear();
+  h.setPlanSections.mockClear();
   h.brain = v23Brain as never;
   nav.landOnPush = true;
   nav.pushes = [];
@@ -963,4 +989,50 @@ describe("assistant V2.3 integration (scripted model)", () => {
     expect(runs().at(-1)!.modelCalls[0].digest?.status).toBe("ready");
     expect(h.mutate).not.toHaveBeenCalled();
   }, 90_000);
+
+  it("mounts the approval card for a proposed drop and writes only on Approve", async () => {
+    await mountAssistant();
+    await typeAndSend("Drop ECON1001 from my plan.");
+    const region = await screen.findByRole("region", { name: "Proposed timetable change" }, { timeout: 10000 });
+
+    expect(within(region).getByText("Leaving (1)")).toBeTruthy();
+    expect(within(region).getByRole("status").textContent).toBe("Nothing changes until you approve.");
+    expect(h.setPlanSections).not.toHaveBeenCalled();
+
+    fireEvent.click(within(region).getByRole("button", { name: "Approve" }));
+    expect(h.setPlanSections).toHaveBeenCalledWith(
+      FIXTURE_PLAN.clientRef,
+      FIXTURE_PLAN.payload.sections.filter((section) => section.courseCode !== "ECON1001"),
+    );
+    expect(within(region).getByRole("status").textContent).toBe(`Saved to ${FIXTURE_PLAN.name}.`);
+    expect(h.mutate).not.toHaveBeenCalled();
+  }, 60_000);
+
+  it("imports a pasted timetable through context, never sending the raw text", async () => {
+    await mountAssistant();
+    fireEvent.paste(screen.getByLabelText("Ask about courses"), {
+      clipboardData: { getData: () => SIWEB_TIMETABLE_SAMPLE },
+    });
+    expect(screen.getByText("Timetable detected: 3 sections")).toBeTruthy();
+
+    const beforeRuns = runs().length;
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(runs().length).toBeGreaterThan(beforeRuns), { timeout: 10000 });
+    await waitForAgentIdle();
+
+    const card = await screen.findByRole("region", { name: "Import from SI WEB" }, { timeout: 10000 });
+    expect(within(card).getByRole("radiogroup", { name: "How to import" })).toBeTruthy();
+    expect(within(card).getByText("CISC3001-001")).toBeTruthy();
+
+    const newRuns = runs().slice(beforeRuns);
+    const sent = JSON.stringify(newRuns.map((run) => run.body));
+    expect(sent).toContain(JSON.stringify(JSON.stringify({ v: 1, pairs: SIWEB_SAMPLE_PAIRS })));
+    for (const leaked of ["LEONG KIT YEE", "DC123456", "dc123456", "Software Engineering"]) {
+      expect(sent).not.toContain(leaked);
+    }
+    const firstCall = newRuns.flatMap((run) => run.modelCalls)[0];
+    expect(firstCall.lastUser).toBe("Import my timetable from SI WEB.");
+    expect(h.setPlanSections).not.toHaveBeenCalled();
+    expect(h.mutate).not.toHaveBeenCalled();
+  }, 60_000);
 });

@@ -18,7 +18,7 @@ describe("extractImportPairs", () => {
 
   it("drops everything else in the paste", () => {
     const serialized = JSON.stringify(extractImportPairs(SIWEB_TIMETABLE_SAMPLE));
-    for (const personal of ["CHAN TAI MAN", "DC123456", "dc123456", "Computer Science", "E11-1001"]) {
+    for (const personal of ["LEONG KIT YEE", "DC123456", "dc123456", "Computer Science", "E11-1001"]) {
       expect(serialized).not.toContain(personal);
     }
   });

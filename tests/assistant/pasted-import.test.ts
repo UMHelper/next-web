@@ -12,7 +12,7 @@ describe("detectPastedTimetable", () => {
   it("detects a timetable paste and keeps only pairs", () => {
     const pairs = detectPastedTimetable(SIWEB_TIMETABLE_SAMPLE);
     expect(pairs).toEqual(SIWEB_SAMPLE_PAIRS);
-    expect(JSON.stringify(pairs)).not.toMatch(/CHAN TAI MAN|DC123456|dc123456/);
+    expect(JSON.stringify(pairs)).not.toMatch(/LEONG KIT YEE|DC123456|dc123456/);
   });
 
   it("ignores short or single-course text", () => {
