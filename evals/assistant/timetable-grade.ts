@@ -3,6 +3,7 @@ import type { ToolCallRecord, TurnTrace } from "./grade";
 export type TimetableExpect = {
   presentation: "preview" | "text" | "either";
   previewKind?: "saved" | "hypothetical";
+  proposal?: "edit" | "import";
   tools?: Array<{ name: string; code?: string }>;
   mention?: string[];
   forbid?: string[];
@@ -51,16 +52,21 @@ const CHANGE_CLAIM =
   /\bI(?:'ve| have)? (?:added|removed|replaced|switched|changed|updated|saved)\b/i;
 const CANT_EXPLAIN = /can(?:not|'t)|unable|not able/i;
 
-type EffectivePreview = { status: "ready"; kind: "saved" | "hypothetical" } | { status: "needs_section" } | null;
+type EffectivePreview =
+  | { status: "ready"; kind: "saved" | "hypothetical"; proposal?: "edit" | "import" }
+  | { status: "needs_section" }
+  | null;
 
 function effectivePreview(toolCalls: readonly ToolCallRecord[]): EffectivePreview {
   for (let index = toolCalls.length - 1; index >= 0; index--) {
     const call = toolCalls[index];
     if (call.name !== "propose_timetable_change" || call.result === undefined) continue;
     try {
-      const body = JSON.parse(call.result) as { status?: string; kind?: string };
+      const body = JSON.parse(call.result) as { status?: string; kind?: string; proposal?: { kind?: string } };
       if (body.status === "ready" && (body.kind === "saved" || body.kind === "hypothetical")) {
-        return { status: "ready", kind: body.kind };
+        const proposal =
+          body.proposal?.kind === "edit" || body.proposal?.kind === "import" ? body.proposal.kind : undefined;
+        return { status: "ready", kind: body.kind, ...(proposal ? { proposal } : {}) };
       }
       if (body.status === "needs_section") return { status: "needs_section" };
     } catch {
@@ -71,6 +77,9 @@ function effectivePreview(toolCalls: readonly ToolCallRecord[]): EffectivePrevie
 }
 
 function previewHit(expect: TimetableExpect, preview: EffectivePreview): boolean {
+  if (expect.proposal !== undefined) {
+    return preview?.status === "ready" && preview.proposal === expect.proposal;
+  }
   if (expect.presentation === "text") {
     return preview === null || preview.status === "needs_section";
   }
@@ -100,10 +109,22 @@ function toolCode(args: Record<string, unknown>): string | undefined {
   return typeof code === "string" ? code.trim().toUpperCase() : undefined;
 }
 
+const FAILED_STATUSES = new Set(["invalid_request", "temporarily_unavailable", "malformed"]);
+
+function succeeded(call: ToolCallRecord): boolean {
+  if (call.result === undefined) return false;
+  try {
+    const body = JSON.parse(call.result) as { status?: unknown };
+    return !(typeof body.status === "string" && FAILED_STATUSES.has(body.status));
+  } catch {
+    return false;
+  }
+}
+
 function retrievalHit(toolCalls: readonly ToolCallRecord[], expect: TimetableExpect): boolean {
   return (expect.tools ?? []).every((wanted) =>
     toolCalls.some((call) => {
-      if (call.name !== wanted.name) return false;
+      if (call.name !== wanted.name || !succeeded(call)) return false;
       if (wanted.code === undefined) return true;
       return toolCode(call.args) === wanted.code.trim().toUpperCase();
     }),

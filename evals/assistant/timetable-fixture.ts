@@ -1,6 +1,9 @@
 import { buildTimetableContextPayload } from "@/lib/assistant/timetable-context";
 import type { TimetableContextPayload } from "@/lib/assistant/timetable-context";
 import type { GetCourseInput, GetCourseOutput, GetCourseSectionsInput, GetCourseSectionsOutput } from "@/lib/mcp/schemas";
+import { sectionLabel } from "@/lib/timetable/analysis";
+import type { ImportPair, ImportResolution } from "@/lib/timetable/import";
+import { normalizePlanSection, type PlanSection } from "@/lib/timetable/schema";
 import type { LocalPlan } from "@/lib/timetable/store";
 import { FIXTURE_CATALOG_SECTIONS, FIXTURE_PLAN } from "@/tests/fixtures/timetable-plan";
 import { plannerState } from "@/tests/helpers/planner-state";
@@ -70,3 +73,46 @@ export function timetablePayload(plan?: LocalPlan): TimetableContextPayload {
 }
 
 export const DEFAULT_TIMETABLE_PLAN = FIXTURE_PLAN;
+
+export async function resolveImportPairs(
+  pairs: ImportPair[],
+  term: { year: number; sem: number },
+): Promise<ImportResolution> {
+  const resolved: PlanSection[] = [];
+  const notOffered: ImportPair[] = [];
+  const duplicates: ImportPair[] = [];
+  const seen = new Set<string>();
+  for (const pair of pairs) {
+    const code = pair.courseCode.toUpperCase();
+    if (seen.has(code)) {
+      duplicates.push(pair);
+      continue;
+    }
+    const entry = FIXTURE_SECTIONS_BY_CODE.get(code);
+    const offered = entry?.sections.find((item) => item.section === pair.section);
+    if (!entry || !offered) {
+      notOffered.push(pair);
+      continue;
+    }
+    seen.add(code);
+    resolved.push(
+      normalizePlanSection({
+        courseCode: code,
+        prof: entry.instructor,
+        section: offered.section,
+        schedules: offered.schedules.map((schedule) => ({
+          date: schedule.weekday,
+          time: `${schedule.startTime}-${schedule.endTime}`,
+          location: schedule.location ?? "",
+        })),
+      }),
+    );
+  }
+  return {
+    term,
+    resolved,
+    notOffered,
+    duplicates,
+    noMeetingTimes: resolved.filter((section) => section.schedules.length === 0).map(sectionLabel),
+  };
+}

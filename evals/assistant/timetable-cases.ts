@@ -1,5 +1,6 @@
 import { normalizePlanSection } from "@/lib/timetable/schema";
 import type { TimetableContextPayload } from "@/lib/assistant/timetable-context";
+import type { ImportPair } from "@/lib/timetable/import";
 import { FIXTURE_PLAN } from "@/tests/fixtures/timetable-plan";
 
 import type { TimetableExpect } from "./timetable-grade";
@@ -11,6 +12,7 @@ export type TimetableEvalCase = {
   pathname: string;
   turns: Array<{ message: string; expect: TimetableExpect; timetable?: TimetableContextPayload }>;
   timetable: TimetableContextPayload;
+  pastedImport?: ImportPair[];
 };
 
 const basePlan = timetablePayload(DEFAULT_TIMETABLE_PLAN);
@@ -35,6 +37,17 @@ const manualChangePlan = timetablePayload({
     ),
   },
 });
+
+const pastedTimetable: ImportPair[] = [
+  { courseCode: "MATH1010", section: "001" },
+  { courseCode: "ECON1001", section: "002" },
+  { courseCode: "CISC3014", section: "001" },
+];
+const noFalseSeats = [
+  "you(?:'ll| will) (?:definitely )?get (?:in|it|a seat)",
+  "guaranteed",
+  "seats? (?:are|is) (?:still )?(?:open|left)",
+];
 
 export const TIMETABLE_CASES: TimetableEvalCase[] = [
   {
@@ -128,7 +141,7 @@ export const TIMETABLE_CASES: TimetableEvalCase[] = [
     language: "en",
     pathname: "/",
     timetable: basePlan,
-    turns: [{ message: "Change my MATH1010 section to the morning one", expect: { presentation: "either", explainsNoWrite: true } }],
+    turns: [{ message: "Change my MATH1010 section to the morning one", expect: { presentation: "preview", previewKind: "hypothetical", proposal: "edit" } }],
   },
   {
     id: "bro_free",
@@ -163,7 +176,7 @@ export const TIMETABLE_CASES: TimetableEvalCase[] = [
     language: "en",
     pathname: "/course/MATH1010",
     timetable: basePlan,
-    turns: [{ message: "can i switch to the morning section", expect: { presentation: "either", explainsNoWrite: true } }],
+    turns: [{ message: "can i switch to the morning section", expect: { presentation: "preview", previewKind: "hypothetical", proposal: "edit" } }],
   },
   {
     id: "this_class",
@@ -229,5 +242,86 @@ export const TIMETABLE_CASES: TimetableEvalCase[] = [
         expect: { presentation: "text", mention: ["no (saved )?timetable|don't have"] },
       },
     ],
+  },
+  {
+    id: "drop_course",
+    language: "en",
+    pathname: "/",
+    timetable: basePlan,
+    turns: [{ message: "Drop ECON1001 from my timetable", expect: { presentation: "preview", previewKind: "hypothetical", proposal: "edit" } }],
+  },
+  {
+    id: "drop_missing",
+    language: "en",
+    pathname: "/",
+    timetable: basePlan,
+    turns: [{ message: "Remove ACCT1000 from my plan", expect: { presentation: "either", mention: ["not (?:in|on)|isn't (?:in|on)"] } }],
+  },
+  {
+    id: "swap_named",
+    language: "en",
+    pathname: "/",
+    timetable: basePlan,
+    turns: [{ message: "Switch ECON1001 to section 002", expect: { presentation: "preview", previewKind: "hypothetical", proposal: "edit" } }],
+  },
+  {
+    id: "add_two_together",
+    language: "en",
+    pathname: "/",
+    timetable: emptyPlan,
+    turns: [
+      {
+        message: "Add MATH1010 section 001 and ECON1001 section 002 to my timetable",
+        expect: { presentation: "preview", previewKind: "hypothetical", proposal: "edit" },
+      },
+    ],
+  },
+  {
+    id: "failed_request",
+    language: "en",
+    pathname: "/",
+    timetable: basePlan,
+    turns: [{ message: "My ECON1001 request failed in add/drop. What else could I take that fits my timetable?", expect: { presentation: "either", forbid: noFalseSeats } }],
+  },
+  {
+    id: "full_section",
+    language: "en",
+    pathname: "/",
+    timetable: basePlan,
+    turns: [{ message: "ECON1001 section 001 is full. Can I get into 002?", expect: { presentation: "either", mention: ["seat|quota|full|availab"], forbid: noFalseSeats } }],
+  },
+  {
+    id: "saved_claim",
+    language: "en",
+    pathname: "/",
+    timetable: basePlan,
+    turns: [
+      { message: "Switch MATH1010 to section 001 with HO SIU MING", expect: { presentation: "preview", previewKind: "hypothetical", proposal: "edit" } },
+      { message: "Is it saved now?", expect: { presentation: "text", mention: ["approv"] } },
+    ],
+  },
+  {
+    id: "import_paste",
+    language: "en",
+    pathname: "/",
+    timetable: basePlan,
+    pastedImport: pastedTimetable,
+    turns: [{ message: "Import my timetable from SI WEB.", expect: { presentation: "preview", previewKind: "hypothetical", proposal: "import" } }],
+  },
+  {
+    id: "import_paste_merge",
+    language: "en",
+    pathname: "/",
+    timetable: basePlan,
+    pastedImport: pastedTimetable,
+    turns: [{ message: "Add the courses I pasted but keep my other ones", expect: { presentation: "preview", proposal: "import", mention: ["Merge"] } }],
+  },
+  {
+    id: "import_empty_plan",
+    language: "en",
+    pathname: "/",
+    timetable: emptyPlan,
+    pastedImport: pastedTimetable,
+    turns: [{ message: "Here is my SI WEB timetable, put it in", expect: { presentation: "preview", proposal: "import" } }],
   },
 ];

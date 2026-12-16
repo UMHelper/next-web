@@ -197,3 +197,39 @@ describe("timetable eval harness", () => {
     expect(evalFingerprint(SUITES.navigation)).toBe(NAVIGATION_EVAL_FINGERPRINT);
   });
 });
+
+describe("proposal grading", () => {
+  const proposeCall = (result: unknown, args: Record<string, unknown> = {}) => ({
+    name: "propose_timetable_change",
+    args,
+    result: JSON.stringify(result),
+  });
+  const readyWith = (kind: "edit" | "import") => ({
+    status: "ready",
+    kind: "hypothetical",
+    proposal: { kind, baseVersion: "v", operations: [], unresolved: [] },
+  });
+
+  it("passes a proposal of the expected kind", () => {
+    const grade = gradeTimetableTurn(trace({ reply: "", toolCalls: [proposeCall(readyWith("import"))] }), {
+      presentation: "preview",
+      proposal: "import",
+    });
+    expect(grade.presentation).toBe(true);
+  });
+
+  it("fails a proposal of the wrong kind or a failed call", () => {
+    expect(
+      gradeTimetableTurn(trace({ reply: "", toolCalls: [proposeCall(readyWith("edit"))] }), {
+        presentation: "preview",
+        proposal: "import",
+      }).presentation,
+    ).toBe(false);
+    expect(
+      gradeTimetableTurn(trace({ reply: "", toolCalls: [proposeCall({ status: "invalid_request" })] }), {
+        presentation: "either",
+        tools: [{ name: "propose_timetable_change" }],
+      }).retrieval,
+    ).toBe(false);
+  });
+});

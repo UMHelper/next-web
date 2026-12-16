@@ -30,6 +30,8 @@ import {
   TIMETABLE_PREVIEWS_CONTEXT_DESCRIPTION,
   summarizeTimetablePreviews,
 } from "@/lib/assistant/timetable-previews";
+import { PASTED_IMPORT_CONTEXT_DESCRIPTION, serializePastedImport } from "@/lib/assistant/pasted-import";
+import type { ImportPair } from "@/lib/timetable/import";
 import { ASSISTANT_PROMPT } from "@/lib/assistant/prompt";
 
 import type { EvalCase } from "./cases";
@@ -61,7 +63,10 @@ export class BudgetExhausted extends Error {
 export type EvalBudget = { maxSteps: number; used: number };
 export type HarnessOptions = { config: AssistantConfig; budget: EvalBudget; repeat: number };
 
-export type RunCaseExtras = { timetableForTurn?: (turn: number) => TimetableContextPayload };
+export type RunCaseExtras = {
+  timetableForTurn?: (turn: number) => TimetableContextPayload;
+  pastedImportForTurn?: (turn: number) => ImportPair[] | undefined;
+};
 
 const DEFAULT_TIMETABLE_CONTEXT = serializeTimetableContext({
   v: 1,
@@ -148,6 +153,7 @@ async function runOnce(
   options: HarnessOptions,
   continuation: boolean,
   timetableContext: string,
+  extraContext: Context[],
   signal?: AbortSignal,
 ) {
   if (options.budget.used >= options.budget.maxSteps) {
@@ -173,6 +179,7 @@ async function runOnce(
         description: TIMETABLE_PREVIEWS_CONTEXT_DESCRIPTION,
         value: summarizeTimetablePreviews(session.messages, currentVersion),
       },
+      ...extraContext,
     ];
     ({ newMessages } = await agent.runAgent({ runId: randomUUID(), tools: FRONTEND_TOOLS, context }));
   } catch (caught) {
@@ -232,6 +239,10 @@ async function runTurn(
     extras?.timetableForTurn === undefined
       ? DEFAULT_TIMETABLE_CONTEXT
       : serializeTimetableContext(extras.timetableForTurn(turn));
+  const pasted = extras?.pastedImportForTurn?.(turn);
+  const extraContext: Context[] = pasted
+    ? [{ description: PASTED_IMPORT_CONTEXT_DESCRIPTION, value: serializePastedImport(pasted) }]
+    : [];
   const started = Date.now();
   const pathnameBefore = session.pathname;
   const lengthBefore = session.messages.length;
@@ -260,6 +271,7 @@ async function runTurn(
         options,
         runs.length > 0,
         timetableContext,
+        extraContext,
         controller.signal,
       );
       runs.push(trace);

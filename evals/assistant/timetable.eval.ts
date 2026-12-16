@@ -22,6 +22,7 @@ vi.mock("@/lib/mcp/data/get-course-reviews", async () => ({
 vi.mock("@/lib/mcp/data/get-course-sections", async () => ({
   getCourseSections: (await import("./timetable-fixture")).getCourseSections,
 }));
+vi.mock("@/lib/timetable/import-resolve", async () => ({ resolveImportPairs: (await import("./timetable-fixture")).resolveImportPairs }));
 
 import { ASSISTANT_MAX_STEPS } from "@/lib/assistant/agent";
 import { readAssistantConfig } from "@/lib/assistant/config";
@@ -90,6 +91,7 @@ describe.skipIf(!enabled)("assistant timetable behaviour against the real model"
         try {
           const caseTraces = await runCase(evalCase, options, {
             timetableForTurn: (turn) => evalCase.turns[turn].timetable ?? evalCase.timetable,
+            pastedImportForTurn: () => evalCase.pastedImport,
           });
           for (const trace of caseTraces) {
             const expect = evalCase.turns[trace.turn].expect;
