@@ -31,6 +31,15 @@ export const importRequestSchema = z
 // optional `/NNN` groups, then an optional `(NNN)` section.
 const COURSE_PATTERN = /([A-Za-z]{4}[0-9]{3,4})((?:\/[0-9]{3})*) ?(?:\(([0-9]{3})\))?/g;
 
+// Only the class timetable heading counts: SI WEB can also show last semester's exam timetable.
+const CLASS_TERM_PATTERN = /Class Timetable \((1st|2nd) Semester of Academic Year ([0-9]{4})\/[0-9]{4}\)/i;
+
+export function extractImportTerm(text: string): { year: number; sem: 1 | 2 } | null {
+  const match = CLASS_TERM_PATTERN.exec(text);
+  if (!match) return null;
+  return { year: Number(match[2]), sem: match[1].toLowerCase() === "1st" ? 1 : 2 };
+}
+
 export function extractImportPairs(text: string): ImportExtraction {
   const pairs: ImportPair[] = [];
   const seen = new Set<string>();

@@ -80,6 +80,38 @@ describe("ImportDialog", () => {
     await waitFor(() => expect(screen.getByText("Course data is unavailable. Try again.")).toBeTruthy());
   });
 
+  it("warns when the paste is from a different semester and keeps the warning after preview", async () => {
+    plannerMock.mockReturnValue({ activePlan: undefined, currentTerm: { year: 2026, sem: 1 } });
+    resolveImportMock.mockResolvedValue({
+      term: { year: 2026, sem: 1 },
+      resolved: [],
+      notOffered: [{ courseCode: "CSCI2005", section: "001" }],
+      duplicates: [],
+      noMeetingTimes: [],
+    });
+    const warning =
+      "This paste is for 2026/2027 AY Sem 2, but sections are matched against 2026/2027 AY Sem 1.";
+    open();
+    paste("Class Timetable (2nd Semester of Academic Year 2026/2027)\n08:30-09:45 CSCI2005(001) E22-G010");
+    expect(screen.getByText(warning)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Preview" }) as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    await waitFor(() => expect(screen.getByTestId("proposal")).toBeTruthy());
+    expect(screen.getByText(warning)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Paste again" }));
+    expect(screen.queryByText(warning)).toBeNull();
+  });
+
+  it("does not warn when the paste matches the current semester", () => {
+    plannerMock.mockReturnValue({ activePlan: undefined, currentTerm: { year: 2026, sem: 2 } });
+    open();
+    paste("Class Timetable (2nd Semester of Academic Year 2026/2027)\n08:30-09:45 CSCI2005(001) E22-G010");
+    expect(screen.getByText("1 section detected")).toBeTruthy();
+    expect(screen.queryByText(/This paste is for/)).toBeNull();
+  });
+
   it("ignores a stale preview after closing and starting a new import", async () => {
     const firstResolution = {
       term: { year: 2026, sem: 2 },

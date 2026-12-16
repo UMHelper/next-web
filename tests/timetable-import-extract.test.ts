@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { extractImportPairs, importRequestSchema } from "@/lib/timetable/import";
+import { extractImportPairs, extractImportTerm, importRequestSchema } from "@/lib/timetable/import";
 import {
   LEGACY_FORMAT_SAMPLE,
   SIWEB_SAMPLE_PAIRS,
@@ -47,6 +47,18 @@ describe("extractImportPairs", () => {
       { courseCode: "CSCI2006", section: "001" },
       { courseCode: "GEGA1006", section: "004" },
     ]);
+  });
+});
+
+describe("extractImportTerm", () => {
+  it("reads the class timetable's semester, not the exam timetable's", () => {
+    const text = readFileSync("tests/fixtures/siweb-timetable-real.txt", "utf8");
+    expect(extractImportTerm(text)).toEqual({ year: 2026, sem: 2 });
+  });
+
+  it("returns null when the paste has no class timetable heading", () => {
+    expect(extractImportTerm("Final Examination Timetable (1st Semester of Academic Year 2026/2027)")).toBeNull();
+    expect(extractImportTerm(SIWEB_TIMETABLE_SAMPLE)).toBeNull();
   });
 });
 

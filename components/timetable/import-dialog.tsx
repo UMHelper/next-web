@@ -15,8 +15,9 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { formatAcademicYear } from "@/lib/config/term-format";
 import { resolveImport, TimetableApiError } from "@/lib/timetable/client";
-import { extractImportPairs } from "@/lib/timetable/import";
+import { extractImportPairs, extractImportTerm } from "@/lib/timetable/import";
 import { importProposal, planVersion, type TimetableProposal } from "@/lib/timetable/proposal";
 import { TIMETABLE_LIMITS } from "@/lib/timetable/schema";
 
@@ -33,16 +34,27 @@ const detectionMessage = (text: string, extraction: ReturnType<typeof extractImp
   return "No courses found — check that the whole page was copied.";
 };
 
+type Term = { year: number; sem: number };
+
+const termMismatchMessage = (pasted: Term | null, current: Term | null) => {
+  if (!pasted || !current) return null;
+  if (pasted.year === current.year && pasted.sem === current.sem) return null;
+  return `This paste is for ${formatAcademicYear(pasted.year, pasted.sem)}, but sections are matched against ${formatAcademicYear(current.year, current.sem)}.`;
+};
+
 export default function ImportDialog({ prominent = false }: { prominent?: boolean }) {
-  const { activePlan } = useTimetablePlanner();
+  const { activePlan, currentTerm } = useTimetablePlanner();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [proposal, setProposal] = useState<TimetableProposal | null>(null);
+  const [proposalWarning, setProposalWarning] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestRef = useRef(0);
 
   const extraction = useMemo(() => extractImportPairs(text), [text]);
+  const pastedTerm = useMemo(() => extractImportTerm(text), [text]);
+  const termWarning = termMismatchMessage(pastedTerm, currentTerm ?? null);
   const count = extraction.pairs.length;
   const canPreview = count > 0 && count <= TIMETABLE_LIMITS.maxSections && !loading;
 
@@ -50,6 +62,7 @@ export default function ImportDialog({ prominent = false }: { prominent?: boolea
     requestRef.current += 1;
     setText("");
     setProposal(null);
+    setProposalWarning(null);
     setError(null);
     setLoading(false);
   };
@@ -62,6 +75,7 @@ export default function ImportDialog({ prominent = false }: { prominent?: boolea
       const resolution = await resolveImport(extraction.pairs);
       if (id !== requestRef.current) return;
       setProposal(importProposal(resolution, planVersion(activePlan?.payload.sections ?? [])));
+      setProposalWarning(termMismatchMessage(pastedTerm, resolution.term));
       setText("");
     } catch (failure) {
       if (id !== requestRef.current) return;
@@ -99,6 +113,7 @@ export default function ImportDialog({ prominent = false }: { prominent?: boolea
 
         {proposal ? (
           <div className="space-y-3">
+            {proposalWarning && <p className="text-xs text-warning">{proposalWarning}</p>}
             <ProposalCard proposal={proposal} title="Import from SI WEB" />
             <Button
               size="sm"
@@ -106,6 +121,7 @@ export default function ImportDialog({ prominent = false }: { prominent?: boolea
               onClick={() => {
                 requestRef.current += 1;
                 setProposal(null);
+                setProposalWarning(null);
               }}
             >
               Paste again
@@ -128,6 +144,7 @@ export default function ImportDialog({ prominent = false }: { prominent?: boolea
             <p className="text-xs text-muted-foreground" aria-live="polite">
               {detectionMessage(text, extraction)}
             </p>
+            {termWarning && <p className="text-xs text-warning">{termWarning}</p>}
             {error && <p className="text-xs text-destructive-strong">{error}</p>}
             <Button size="sm" disabled={!canPreview} onClick={() => void preview()}>
               {loading ? "Checking…" : "Preview"}
