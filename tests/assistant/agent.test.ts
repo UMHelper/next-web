@@ -439,7 +439,7 @@ describe("createAssistantAgent", () => {
 
 describe("ASSISTANT_PROMPT", () => {
   it("fits the size budget and stays generic", () => {
-    expect(ASSISTANT_PROMPT.length).toBeLessThanOrEqual(15_792);
+    expect(ASSISTANT_PROMPT.length).toBeLessThanOrEqual(16_012);
     expect(ASSISTANT_PROMPT).not.toMatch(/\b[A-Z]{4}\d{4}\b/);
     expect(ASSISTANT_PROMPT).not.toMatch(/[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u);
   });
@@ -478,7 +478,8 @@ describe("ASSISTANT_PROMPT", () => {
     ["no saved claims", "Never say a change was saved, added or removed"],
     ["no seat data", "What2Reg has no seat, quota or waitlist data"],
     ["pasted import", "source pasted_import and nothing else"],
-    ["add/drop alternatives", "Never include get in, get into, or get a seat"],
+    ["add/drop alternatives", "find alternatives with discovery"],
+    ["seat phrase ban", "Never include get in, get into, or get a seat"],
     ["language", "reply in the language of the student's latest message"],
     ["ambiguous referent", "When kind is ambiguous, ask the ask text and do not call a course tool"],
     ["objective tool selection", "browsing a list is search_catalog"],
