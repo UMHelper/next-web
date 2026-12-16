@@ -61,7 +61,7 @@ export default function PlanHeader({
         </span>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {actions}
         <ShareDialog plan={activePlan} />
         <button
