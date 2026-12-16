@@ -8,7 +8,7 @@ import { DAY_PARTS, sectionLabel, type AnalyzedConflict } from "@/lib/timetable/
 import { timeToMinutes } from "@/lib/timetable/conflicts";
 
 export const TIMETABLE_PREVIEWS_CONTEXT_DESCRIPTION =
-  "Timetable previews already shown in this chat, newest first. They are snapshots: hypothetical ones were never saved, and stale ones were built from an older version of the timetable. For the student's real timetable use the timetable context. Each preview lists conflicts for the full hypothetical week, changeConflicts for clashes involving newly added sections, and morningConflicts for morning overlaps (from changeConflicts on hypothetical previews)";
+  "Timetable previews already shown in this chat, newest first. They are snapshots: hypothetical ones are proposals that change the timetable only if the student approved their card, and stale ones were built from an older version of the timetable. For the student's real timetable use the timetable context. Each preview lists conflicts for the full hypothetical week, changeConflicts for clashes involving newly added sections, and morningConflicts for morning overlaps (from changeConflicts on hypothetical previews)";
 
 export const MAX_PREVIEWS_CONTEXT_CHARS = 1200;
 

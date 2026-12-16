@@ -158,7 +158,7 @@ function hypoPreviewWording(userText: string): string {
   if (/\ball\s+(?:conflicts?|clashes?)\b/i.test(userText)) {
     return "Answer from this preview's conflicts list (full hypothetical week) for that previewId; do not substitute the saved digest conflicts list.";
   }
-  return "Answer from this preview entry (changeConflicts for changes from the add/replace, conflicts for the whole preview week when they ask broadly); do not attribute facts to the saved timetable. You may say the preview is not saved.";
+  return "Answer from this preview entry (changeConflicts for changes from the add/replace, conflicts for the whole preview week when they ask broadly); do not attribute facts to the saved timetable. Say it changes the timetable only if the student approves its card.";
 }
 
 function toPreviewReferent(

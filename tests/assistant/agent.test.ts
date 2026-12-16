@@ -439,7 +439,7 @@ describe("createAssistantAgent", () => {
 
 describe("ASSISTANT_PROMPT", () => {
   it("fits the size budget and stays generic", () => {
-    expect(ASSISTANT_PROMPT.length).toBeLessThanOrEqual(15_012);
+    expect(ASSISTANT_PROMPT.length).toBeLessThanOrEqual(15_792);
     expect(ASSISTANT_PROMPT).not.toMatch(/\b[A-Z]{4}\d{4}\b/);
     expect(ASSISTANT_PROMPT).not.toMatch(/[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u);
   });
@@ -458,7 +458,7 @@ describe("ASSISTANT_PROMPT", () => {
     expect(ASSISTANT_PROMPT).not.toContain(removed);
   });
   it.each([
-    ["read-only", "You are read-only and cannot change the student's timetable"],
+    ["approval only", "You never save timetable changes yourself"],
     ["review evidence policy", "Read reviews with get_course_reviews before you make claims about teaching"],
     ["aggregate ratings suffice for facts", "Aggregate ratings are enough to report ratings"],
     ["difficulty direction", "a higher difficulty number is easier"],
@@ -475,7 +475,10 @@ describe("ASSISTANT_PROMPT", () => {
     ["timetable complete", "never call the timetable conflict-free then"],
     ["preview required", "call propose_timetable_change in that turn"],
     ["scenario", "never use the saved digest conflicts for that answer"],
-    ["no planner writes", "you cannot change their timetable"],
+    ["no saved claims", "Never say a change was saved, added or removed"],
+    ["no seat data", "What2Reg has no seat, quota or waitlist data"],
+    ["pasted import", "source pasted_import and nothing else"],
+    ["add/drop alternatives", "find alternatives with discovery"],
     ["language", "reply in the language of the student's latest message"],
     ["ambiguous referent", "When kind is ambiguous, ask the ask text and do not call a course tool"],
     ["objective tool selection", "browsing a list is search_catalog"],
