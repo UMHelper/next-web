@@ -10,6 +10,7 @@ import {
   timetableDigest,
   timetableContextPayloadSchema,
 } from "@/lib/assistant/timetable-context";
+import { timetableVersion } from "@/lib/timetable/analysis";
 import { normalizePlanSection, TIMETABLE_LIMITS } from "@/lib/timetable/schema";
 import { FIXTURE_PLAN } from "@/tests/fixtures/timetable-plan";
 import { plannerState } from "@/tests/helpers/planner-state";
@@ -388,5 +389,35 @@ describe("timetableContextPayloadSchema", () => {
     expect(timetableContextPayloadSchema.safeParse(JSON.parse(serializeTimetableContext(payload))).success).toBe(
       true,
     );
+  });
+});
+
+describe("live plan version", () => {
+  it("carries the version of the whole live plan, not of the capped digest", () => {
+    const sections = Array.from({ length: 20 }, (_, index) =>
+      normalizePlanSection({
+        courseCode: `CISC${1000 + index}`,
+        prof: "PROF",
+        section: "001",
+        schedules: Array.from({ length: 5 }, () => ({ date: "MON", time: "09:00-10:00", location: "E11" })),
+      }),
+    );
+    const payload = buildTimetableContextPayload(
+      plannerState({ ...FIXTURE_PLAN, payload: { schemaVersion: 1, sections } }),
+      currentTerm(),
+    );
+    expect(payload.truncated).toBe(true);
+
+    const state = parseTimetableContext(serializeTimetableContext(payload));
+    if (state.status !== "ready") throw new Error(`expected ready, got ${state.status}`);
+    expect(state.version).toBe(timetableVersion(sections));
+    expect(state.version).not.toBe(timetableVersion(state.plan.sections));
+  });
+
+  it("falls back to hashing the listed sections when no version is sent", () => {
+    const { version: _version, ...older } = buildTimetableContextPayload(plannerState(FIXTURE_PLAN), currentTerm());
+    const state = parseTimetableContext(JSON.stringify(older));
+    if (state.status !== "ready") throw new Error(`expected ready, got ${state.status}`);
+    expect(state.version).toBe(timetableVersion(FIXTURE_PLAN.payload.sections));
   });
 });

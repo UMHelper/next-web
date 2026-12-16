@@ -51,6 +51,7 @@ export type TimetableContextPayload = {
   localOnly?: boolean;
   otherPlansThisTerm?: number;
   truncated?: boolean;
+  version?: string;
   plan?: { name: string; year: number; sem: number; sections: PlanSection[] };
 };
 
@@ -61,6 +62,7 @@ export const timetableContextPayloadSchema = z.object({
   localOnly: z.boolean().optional(),
   otherPlansThisTerm: z.number().int().nonnegative().optional(),
   truncated: z.boolean().optional(),
+  version: z.string().max(16).optional(),
   plan: z
     .object({
       name: cappedLine(60),
@@ -136,6 +138,7 @@ export function buildTimetableContextPayload(
     localOnly: planner.serverLoad === "failed",
     otherPlansThisTerm,
     truncated: truncated || undefined,
+    version: timetableVersion(activePlan.payload.sections),
     plan: {
       name: capPlanName(activePlan.name),
       year: activePlan.year,
@@ -191,7 +194,7 @@ export function parseTimetableContext(value: string | undefined): TimetableState
     otherPlansThisTerm: payload.otherPlansThisTerm ?? 0,
     localOnly: payload.localOnly ?? false,
     truncated: payload.truncated ?? false,
-    version: timetableVersion(payload.plan.sections),
+    version: payload.version ?? timetableVersion(payload.plan.sections),
   };
 }
 
