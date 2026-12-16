@@ -39,6 +39,8 @@ import { TIMETABLE_PREVIEWS_CONTEXT_DESCRIPTION } from "@/lib/assistant/timetabl
 import { CONFLICT_VERIFICATION_CONTEXT_DESCRIPTION } from "@/lib/assistant/conflict-verification";
 import { TIMETABLE_SCENARIO_DESCRIPTION } from "@/lib/assistant/timetable-scenario";
 import { PREVIEW_TIMETABLE_TOOL_NAME } from "@/lib/assistant/timetable-preview";
+import { PASTED_IMPORT_CONTEXT_DESCRIPTION, serializePastedImport } from "@/lib/assistant/pasted-import";
+import type { TimetableSlot } from "@/lib/assistant/timetable-context";
 
 describe("createAssistantAgent", () => {
   it("builds a read-only DeepSeek agent with the spec limits", () => {
@@ -386,6 +388,52 @@ describe("createAssistantAgent", () => {
     expect(timetableSlot.current.status).toBe("unavailable");
     const entry = result.context.find((item) => item.description === TIMETABLE_CONTEXT_DESCRIPTION);
     expect(JSON.parse(entry!.value).status).toBe("unavailable");
+  });
+
+  it("keeps pasted pairs for the tool and shows the model only a count", () => {
+    createAssistantAgent(readAssistantConfig({ AI_API_KEY: "sk-test" }));
+    const timetableSlot = createAssistantTools.mock.lastCall?.[1] as TimetableSlot;
+    const middleware = use.mock.lastCall?.[0] as (
+      input: { context: Array<{ description: string; value: string }>; messages: Array<{ role: string; content: string }> },
+      next: { run: (input: unknown) => unknown },
+    ) => { context: Array<{ description: string; value: string }> };
+    const run = vi.fn((input: unknown) => input);
+    const pairs = [
+      { courseCode: "CISC3001", section: "001" },
+      { courseCode: "GEST1000", section: "002" },
+    ];
+
+    const result = middleware(
+      {
+        context: [{ description: PASTED_IMPORT_CONTEXT_DESCRIPTION, value: serializePastedImport(pairs) }],
+        messages: [{ role: "user", content: "Import my timetable from SI WEB." }],
+      },
+      { run },
+    );
+
+    expect(timetableSlot.pasted).toEqual(pairs);
+    const entry = result.context.find((item) => item.description === PASTED_IMPORT_CONTEXT_DESCRIPTION);
+    expect(JSON.parse(entry!.value)).toEqual({ available: true, sections: 2 });
+    expect(entry!.value).not.toContain("CISC3001");
+  });
+
+  it("drops an empty or malformed pasted context", () => {
+    createAssistantAgent(readAssistantConfig({ AI_API_KEY: "sk-test" }));
+    const timetableSlot = createAssistantTools.mock.lastCall?.[1] as TimetableSlot;
+    const middleware = use.mock.lastCall?.[0] as (
+      input: { context: Array<{ description: string; value: string }>; messages: Array<{ role: string; content: string }> },
+      next: { run: (input: unknown) => unknown },
+    ) => { context: Array<{ description: string; value: string }> };
+    const run = vi.fn((input: unknown) => input);
+
+    for (const value of [serializePastedImport([]), '{"v":1,"pairs":[{"courseCode":"x"}]}']) {
+      const result = middleware(
+        { context: [{ description: PASTED_IMPORT_CONTEXT_DESCRIPTION, value }], messages: [] },
+        { run },
+      );
+      expect(timetableSlot.pasted).toEqual([]);
+      expect(result.context.some((item) => item.description === PASTED_IMPORT_CONTEXT_DESCRIPTION)).toBe(false);
+    }
   });
 });
 

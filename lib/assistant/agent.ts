@@ -27,6 +27,11 @@ import {
 } from "./conflict-verification";
 import { createPresentationLedger, seedLedgerFromMessages, type PresentationSlot } from "./presentation";
 import { createAssistantTools } from "./tools";
+import {
+  PASTED_IMPORT_CONTEXT_DESCRIPTION,
+  parsePastedImport,
+  pastedImportDigest,
+} from "./pasted-import";
 
 export const ASSISTANT_MAX_STEPS = 8;
 
@@ -69,6 +74,15 @@ export function createAssistantAgent(
         description: TIMETABLE_CONTEXT_DESCRIPTION,
         value: timetableDigest(timetable.current, now),
       });
+    }
+    const pastedIndex = context.findIndex((entry) => entry.description === PASTED_IMPORT_CONTEXT_DESCRIPTION);
+    timetable.pasted = pastedIndex >= 0 ? parsePastedImport(context[pastedIndex]?.value) : [];
+    if (pastedIndex >= 0) {
+      if (timetable.pasted.length === 0) {
+        context.splice(pastedIndex, 1);
+      } else {
+        context[pastedIndex] = { ...context[pastedIndex]!, value: pastedImportDigest(timetable.pasted) };
+      }
     }
     const digestValue =
       context.find((entry) => entry.description === TIMETABLE_CONTEXT_DESCRIPTION)?.value ?? "";
