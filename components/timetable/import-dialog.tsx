@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { ClipboardPaste } from "lucide-react";
 
 import { useTimetablePlanner } from "@/components/timetable/planner-provider";
@@ -40,12 +40,14 @@ export default function ImportDialog({ prominent = false }: { prominent?: boolea
   const [proposal, setProposal] = useState<TimetableProposal | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestRef = useRef(0);
 
   const extraction = useMemo(() => extractImportPairs(text), [text]);
   const count = extraction.pairs.length;
   const canPreview = count > 0 && count <= TIMETABLE_LIMITS.maxSections && !loading;
 
   const reset = () => {
+    requestRef.current += 1;
     setText("");
     setProposal(null);
     setError(null);
@@ -53,20 +55,23 @@ export default function ImportDialog({ prominent = false }: { prominent?: boolea
   };
 
   const preview = async () => {
+    const id = ++requestRef.current;
     setLoading(true);
     setError(null);
     try {
       const resolution = await resolveImport(extraction.pairs);
+      if (id !== requestRef.current) return;
       setProposal(importProposal(resolution, planVersion(activePlan?.payload.sections ?? [])));
       setText("");
     } catch (failure) {
+      if (id !== requestRef.current) return;
       setError(
         failure instanceof TimetableApiError && failure.status === 429
           ? "Too many imports. Try again later."
           : "Course data is unavailable. Try again.",
       );
     } finally {
-      setLoading(false);
+      if (id === requestRef.current) setLoading(false);
     }
   };
 
@@ -95,7 +100,14 @@ export default function ImportDialog({ prominent = false }: { prominent?: boolea
         {proposal ? (
           <div className="space-y-3">
             <ProposalCard proposal={proposal} title="Import from SI WEB" />
-            <Button size="sm" variant="outline" onClick={() => setProposal(null)}>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                requestRef.current += 1;
+                setProposal(null);
+              }}
+            >
               Paste again
             </Button>
           </div>

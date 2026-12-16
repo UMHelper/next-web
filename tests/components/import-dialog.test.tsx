@@ -79,4 +79,53 @@ describe("ImportDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     await waitFor(() => expect(screen.getByText("Course data is unavailable. Try again.")).toBeTruthy());
   });
+
+  it("ignores a stale preview after closing and starting a new import", async () => {
+    const firstResolution = {
+      term: { year: 2026, sem: 2 },
+      resolved: [],
+      notOffered: [{ courseCode: "ECOM1001", section: "003" }],
+      duplicates: [],
+      noMeetingTimes: [],
+    };
+    const secondResolution = {
+      term: { year: 2026, sem: 2 },
+      resolved: [],
+      notOffered: [{ courseCode: "GEST1000", section: "009" }],
+      duplicates: [],
+      noMeetingTimes: [],
+    };
+
+    let settleFirst!: (value: typeof firstResolution) => void;
+    const firstDeferred = new Promise<typeof firstResolution>((resolve) => {
+      settleFirst = resolve;
+    });
+
+    resolveImportMock.mockImplementationOnce(() => firstDeferred).mockResolvedValueOnce(secondResolution);
+
+    open();
+    paste(SIWEB_TIMETABLE_SAMPLE);
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import from SI WEB" }));
+
+    paste("GEST1000 (009)");
+    expect(screen.getByText("1 section detected")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+
+    await waitFor(() => {
+      const shown = screen.getByTestId("proposal").textContent ?? "";
+      expect(shown).toContain("GEST1000-009");
+    });
+
+    const beforeStale = screen.getByTestId("proposal").textContent ?? "";
+    settleFirst(firstResolution);
+    await Promise.resolve();
+
+    const afterStale = screen.getByTestId("proposal").textContent ?? "";
+    expect(afterStale).toBe(beforeStale);
+    expect(afterStale).not.toContain("ECOM1001-003");
+    expect(afterStale).toContain("GEST1000-009");
+  });
 });
