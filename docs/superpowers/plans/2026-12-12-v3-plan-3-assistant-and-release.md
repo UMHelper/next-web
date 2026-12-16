@@ -25,7 +25,7 @@
 
 The composer treats a paste as a timetable when it has at least 3 non-empty lines and at least 2 code/section pairs (`PASTE_MIN_LINES`, `PASTE_MIN_PAIRS` in `lib/assistant/pasted-import.ts`).
 
-Real sample (filled in by Plan 2 Task 10): ___ lines, ___ pairs. If the real sample has fewer than 3 lines or 2 pairs, lower the constants to fit it and note why here.
+Real sample (filled in by Plan 2 Task 10): 54 lines (43 non-empty), 5 pairs. Above both thresholds, so `PASTE_MIN_LINES` stays 3 and `PASTE_MIN_PAIRS` stays 2. The exam table in that paste does not produce pairs.
 
 ## File Map
 

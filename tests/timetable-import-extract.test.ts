@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { extractImportPairs, importRequestSchema } from "@/lib/timetable/import";
@@ -35,6 +36,17 @@ describe("extractImportPairs", () => {
 
   it("returns nothing for text without course codes", () => {
     expect(extractImportPairs("hello\nworld")).toEqual({ pairs: [], codesWithoutSection: [] });
+  });
+
+  it("reads a real redacted SI WEB paste", () => {
+    const text = readFileSync("tests/fixtures/siweb-timetable-real.txt", "utf8");
+    expect(extractImportPairs(text).pairs).toEqual([
+      { courseCode: "CSCI2005", section: "001" },
+      { courseCode: "CSCI3023", section: "001" },
+      { courseCode: "CSCI3000", section: "001" },
+      { courseCode: "CSCI2006", section: "001" },
+      { courseCode: "GEGA1006", section: "004" },
+    ]);
   });
 });
 
