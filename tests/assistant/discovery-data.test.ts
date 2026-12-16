@@ -380,6 +380,39 @@ describe("loadSectionPoolForCodes", () => {
     );
   });
 
+  it("reads meeting times when Supabase embeds time_location as one object", async () => {
+    const client = createRecordingClient({
+      course_equivalences: { data: [], error: null },
+      course_catalog: { data: [{ ...catalogRow, New_code: "CSCI2005" }], error: null },
+      prof_with_course: {
+        data: [
+          { id: 11, course_id: "CSCI2005", prof_id: "XU HUANLE", comments: 1, result: 4, grade: 3, hard: 3, reward: 3 },
+        ],
+        error: null,
+      },
+      offer: {
+        data: [
+          {
+            course_id: 11,
+            section: "001",
+            schedule: [
+              { time_location: { date: "MON", times: "08:30-09:45", location: "E22-G010" } },
+              { time_location: { date: "TUE", times: "16:00-17:15", location: "E4-1051" } },
+            ],
+          },
+        ],
+        error: null,
+      },
+    });
+
+    const { pool } = await loadSectionPoolForCodes(["CSCI2005"], { year: 2026, sem: 2 }, signal, client);
+
+    expect(pool.offers[0]?.meetings).toEqual([
+      { date: "MON", times: "08:30-09:45", location: "E22-G010" },
+      { date: "TUE", times: "16:00-17:15", location: "E4-1051" },
+    ]);
+  });
+
   it("makes no queries for an empty list", async () => {
     const client = createRecordingClient({});
     const { pool } = await loadSectionPoolForCodes([], { year: 2026, sem: 2 }, signal, client);

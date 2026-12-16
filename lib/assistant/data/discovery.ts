@@ -194,7 +194,9 @@ function projectOffer(row: Record<string, unknown>): PoolOffer | null {
 
   const meetings: PoolOffer["meetings"] = [];
   for (const scheduleRow of toRows(row.schedule)) {
-    for (const locationRow of toRows(scheduleRow.time_location)) {
+    // PostgREST embeds a many-to-one relation as a single object, not an array.
+    const embedded = scheduleRow.time_location;
+    for (const locationRow of toRows(Array.isArray(embedded) ? embedded : [embedded])) {
       meetings.push({
         date: locationRow.date,
         times: locationRow.times,
