@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   parseTimetablePreviewResult,
@@ -8,6 +8,9 @@ import {
 } from "@/lib/assistant/timetable-preview";
 import type { TimetableToolDeps } from "@/lib/assistant/timetable-tools";
 import type { TimetableState } from "@/lib/assistant/timetable-context";
+import type { ImportPair, ImportResolution } from "@/lib/timetable/import";
+import { planVersion } from "@/lib/timetable/proposal";
+import { normalizePlanSection } from "@/lib/timetable/schema";
 import { timetableVersion } from "@/lib/timetable/analysis";
 import { McpToolError } from "@/lib/mcp/errors";
 import type { AssistantCourseSectionsOutput } from "@/lib/assistant/assistant-output-schemas";
@@ -196,19 +199,9 @@ describe("runPreviewTimetable", () => {
     });
   });
 
-  it("rejects more than three additions", async () => {
-    const result = await runPreviewTimetable(
-      readyState(),
-      {
-        add: [
-          { code: "MATH1010", instructor: "HO SIU MING", section: "001" },
-          { code: "MATH1010", instructor: "HO SIU MING", section: "002" },
-          { code: "MATH1010", instructor: "HO SIU MING", section: "003" },
-          { code: "ECON1001", instructor: "CHEUNG WAI", section: "001" },
-        ],
-      },
-      deps(),
-    );
+  it("refuses more than 30 operations", async () => {
+    const remove = Array.from({ length: 31 }, (_, index) => ({ code: `AAAA${1000 + index}` }));
+    const result = await runPreviewTimetable(readyState(), { remove }, deps());
     expect(result).toEqual({ status: "invalid_request" });
   });
 
@@ -245,12 +238,161 @@ describe("runPreviewTimetable", () => {
         { add: [{ code: "MATH1010", instructor: "NOBODY", section: "001" }] },
         deps(),
       ),
+      await runPreviewTimetable(readyState(), { remove: [{ code: "ECON1001" }] }, deps()),
+      { status: "no_pasted_timetable" as const },
+      { status: "nothing_to_import" as const, unresolved: [{ label: "ECON1001-003", reason: "not_offered" as const }] },
+      { status: "too_many_sections" as const, count: 31, limit: 30 },
       { status: "invalid_request" as const },
       { status: "temporarily_unavailable" as const },
     ];
     for (const value of cases) {
       expect(timetablePreviewResultSchema.parse(value)).toEqual(value);
     }
+  });
+
+  it("carries an edit proposal built on the live plan version", async () => {
+    const state = readyState();
+    const result = await runPreviewTimetable(
+      state,
+      { add: [{ code: "MATH1010", instructor: "HO SIU MING", section: "001" }] },
+      deps(),
+    );
+    if (result.status !== "ready") throw new Error(`expected ready, got ${result.status}`);
+    expect(result.proposal).toMatchObject({
+      kind: "edit",
+      baseVersion: state.status === "ready" ? state.version : "",
+      unresolved: [],
+    });
+    expect(result.proposal?.operations).toEqual([
+      { type: "add", section: expect.objectContaining({ courseCode: "MATH1010", section: "001" }) },
+    ]);
+    expect(result.leaving).toEqual(["MATH1010-002"]);
+  });
+
+  it("proposes dropping a course", async () => {
+    const result = await runPreviewTimetable(readyState(), { remove: [{ code: "econ1001" }] }, deps());
+    if (result.status !== "ready") throw new Error(`expected ready, got ${result.status}`);
+    expect(result.kind).toBe("hypothetical");
+    expect(result.leaving).toEqual(["ECON1001-001"]);
+    expect(result.sections.some((section) => section.courseCode === "ECON1001")).toBe(false);
+    expect(result.proposal?.operations).toEqual([{ type: "remove", courseCode: "ECON1001" }]);
+  });
+
+  it("lists a course to drop that is not in the plan", async () => {
+    const result = await runPreviewTimetable(readyState(), { remove: [{ code: "ACCT1000" }] }, deps());
+    if (result.status !== "ready") throw new Error(`expected ready, got ${result.status}`);
+    expect(result.proposal?.unresolved).toEqual([{ label: "ACCT1000", reason: "not_in_plan" }]);
+    expect(result.leaving).toEqual([]);
+  });
+
+  describe("pasted import", () => {
+    const pasted: ImportPair[] = [
+      { courseCode: "CISC3001", section: "001" },
+      { courseCode: "ECON1001", section: "003" },
+    ];
+    const imported = normalizePlanSection({
+      courseCode: "CISC3001",
+      prof: "LEE",
+      section: "001",
+      schedules: [{ date: "SAT", time: "09:00-12:00", location: "E11-1001" }],
+    });
+    const resolution = (resolved = [imported]): ImportResolution => ({
+      term: { year: 2026, sem: 1 },
+      resolved,
+      notOffered: [{ courseCode: "ECON1001", section: "003" }],
+      duplicates: [],
+      noMeetingTimes: [],
+    });
+
+    it("resolves the pasted pairs, not tool arguments", async () => {
+      const resolveImport = vi.fn(async () => resolution());
+      const result = await runPreviewTimetable(
+        readyState(),
+        { source: "pasted_import" },
+        deps({ resolveImport }),
+        pasted,
+      );
+      expect(resolveImport).toHaveBeenCalledWith(pasted, { year: 2026, sem: 1 });
+      if (result.status !== "ready") throw new Error(`expected ready, got ${result.status}`);
+      expect(result.proposal).toMatchObject({
+        kind: "import",
+        operations: [{ type: "import", sections: [imported] }],
+        unresolved: [{ label: "ECON1001-003", reason: "not_offered" }],
+      });
+      expect(result.leaving).toHaveLength(FIXTURE_PLAN.payload.sections.length);
+    });
+
+    it("says when nothing was pasted", async () => {
+      const result = await runPreviewTimetable(readyState(), { source: "pasted_import" }, deps(), []);
+      expect(result).toEqual({ status: "no_pasted_timetable" });
+    });
+
+    it("refuses an import mixed with edits", async () => {
+      const result = await runPreviewTimetable(
+        readyState(),
+        { source: "pasted_import", remove: [{ code: "ECON1001" }] },
+        deps({ resolveImport: async () => resolution() }),
+        pasted,
+      );
+      expect(result).toEqual({ status: "invalid_request" });
+    });
+
+    it("never proposes an empty import", async () => {
+      const result = await runPreviewTimetable(
+        readyState(),
+        { source: "pasted_import" },
+        deps({ resolveImport: async () => resolution([]) }),
+        pasted,
+      );
+      expect(result).toEqual({
+        status: "nothing_to_import",
+        unresolved: [{ label: "ECON1001-003", reason: "not_offered" }],
+      });
+    });
+
+    it("reports a catalogue failure as temporarily unavailable", async () => {
+      const result = await runPreviewTimetable(
+        readyState(),
+        { source: "pasted_import" },
+        deps({
+          resolveImport: async () => {
+            throw new Error("catalog down");
+          },
+        }),
+        pasted,
+      );
+      expect(result).toEqual({ status: "temporarily_unavailable" });
+    });
+
+    it("refuses a result over the plan limit", async () => {
+      const many = Array.from({ length: 31 }, (_, index) =>
+        normalizePlanSection({
+          courseCode: `AAAA${1000 + index}`,
+          prof: "X",
+          section: "001",
+          schedules: [{ date: "MON", time: "08:00-08:30", location: "" }],
+        }),
+      );
+      const result = await runPreviewTimetable(
+        { status: "no_plan", currentTerm: { year: 2026, sem: 1 } },
+        { source: "pasted_import" },
+        deps({ resolveImport: async () => resolution(many) }),
+        pasted,
+      );
+      expect(result).toEqual({ status: "too_many_sections", count: 31, limit: 30 });
+    });
+
+    it("imports into no plan with an empty base version", async () => {
+      const result = await runPreviewTimetable(
+        { status: "no_plan", currentTerm: { year: 2026, sem: 1 } },
+        { source: "pasted_import" },
+        deps({ resolveImport: async () => resolution() }),
+        pasted,
+      );
+      if (result.status !== "ready") throw new Error(`expected ready, got ${result.status}`);
+      expect(result.version).toBeNull();
+      expect(result.proposal?.baseVersion).toBe(planVersion([]));
+    });
   });
 });
 
@@ -262,6 +404,14 @@ describe("parseTimetablePreviewResult", () => {
 });
 
 describe("previewTimetableParameters", () => {
+  it("accepts 30 additions, removals and a pasted import source", () => {
+    const add = Array.from({ length: 30 }, () => ({ code: "MATH1010", instructor: "HO SIU MING", section: "001" }));
+    expect(previewTimetableParameters.safeParse({ add }).success).toBe(true);
+    expect(previewTimetableParameters.safeParse({ remove: [{ code: "ECON1001" }] }).success).toBe(true);
+    expect(previewTimetableParameters.safeParse({ source: "pasted_import" }).success).toBe(true);
+    expect(previewTimetableParameters.safeParse({ source: "paste" }).success).toBe(false);
+  });
+
   it("allows up to three additions", () => {
     expect(
       previewTimetableParameters.safeParse({

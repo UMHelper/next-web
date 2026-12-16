@@ -18,6 +18,7 @@ import { resolveCandidate, type LoadSections } from "@/lib/assistant/timetable-c
 import { assistantCourseSectionsOutputSchema } from "@/lib/assistant/assistant-output-schemas";
 import { getCourseSections } from "@/lib/mcp/data/get-course-sections";
 import { getCourseSectionsInputSchema } from "@/lib/mcp/schemas";
+import type { ImportPair, ImportResolution } from "@/lib/timetable/import";
 
 export type { LoadSections } from "@/lib/assistant/timetable-candidates";
 export { resolveCandidate };
@@ -25,6 +26,7 @@ export { resolveCandidate };
 export type TimetableToolDeps = {
   loadSections: LoadSections;
   loadCatalogTerm: () => Promise<{ year: number; sem: number }>;
+  resolveImport?: (pairs: ImportPair[], term: { year: number; sem: number }) => Promise<ImportResolution>;
 };
 
 export const defaultTimetableToolDeps: TimetableToolDeps = {
@@ -37,6 +39,10 @@ export const defaultTimetableToolDeps: TimetableToolDeps = {
     const { getAppConfig } = await import("@/lib/config/app-config");
     const config = await getAppConfig();
     return { year: config.currentYear, sem: config.currentSem };
+  },
+  resolveImport: async (pairs, term) => {
+    const { resolveImportPairs } = await import("@/lib/timetable/import-resolve");
+    return resolveImportPairs(pairs, term);
   },
 };
 
@@ -62,7 +68,7 @@ export function createTimetableTools(
       name: PREVIEW_TIMETABLE_TOOL_NAME,
       description: PREVIEW_TIMETABLE_DESCRIPTION,
       parameters: previewTimetableParameters,
-      execute: async (args) => runPreviewTimetable(timetable.current, args, deps),
+      execute: async (args) => runPreviewTimetable(timetable.current, args, deps, timetable.pasted ?? []),
     }),
   ];
 }

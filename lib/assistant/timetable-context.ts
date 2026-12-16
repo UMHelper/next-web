@@ -6,6 +6,7 @@ import {
   sectionLabel,
   timetableVersion,
 } from "@/lib/timetable/analysis";
+import type { ImportPair } from "@/lib/timetable/import";
 import { planSectionSchema, TIMETABLE_LIMITS, WEEKDAYS, type PlanSection } from "@/lib/timetable/schema";
 import type { LocalPlan, PlannerLoadState, PlannerServerLoad, TimetableStore } from "@/lib/timetable/store";
 
@@ -165,7 +166,7 @@ export type TimetableState =
   | { status: "no_plan"; currentTerm: { year: number; sem: number } }
   | { status: "loading" | "unavailable" };
 
-export type TimetableSlot = { current: TimetableState };
+export type TimetableSlot = { current: TimetableState; pasted?: ImportPair[] };
 
 export function parseTimetableContext(value: string | undefined): TimetableState {
   if (!value) return { status: "unavailable" };
