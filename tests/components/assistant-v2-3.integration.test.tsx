@@ -810,10 +810,10 @@ describe("assistant V2.3 integration (scripted model)", () => {
     await mountAssistant();
     await typeAndSend("What if I take MATH1010 section 001 with HO SIU MING instead?");
     await waitFor(
-      () => expect(screen.getByRole("region", { name: "Hypothetical timetable preview" })).toBeTruthy(),
+      () => expect(screen.getByRole("region", { name: "Proposed timetable change" })).toBeTruthy(),
       { timeout: 10000 },
     );
-    expect(screen.getByRole("heading", { name: "Preview · Not saved" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Proposed change" })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: /Monday/ }));
     expect(screen.getByText("Replaces MATH1010-002")).toBeTruthy();
     expect(h.rateLimitCalls).toBe(1);
@@ -860,7 +860,7 @@ describe("assistant V2.3 integration (scripted model)", () => {
     await mountAssistant();
     await typeAndSend("What if I take MATH1010 section 001 with HO SIU MING instead?");
     await waitFor(
-      () => expect(screen.getByRole("region", { name: "Hypothetical timetable preview" })).toBeTruthy(),
+      () => expect(screen.getByRole("region", { name: "Proposed timetable change" })).toBeTruthy(),
       { timeout: 10000 },
     );
 
@@ -876,7 +876,7 @@ describe("assistant V2.3 integration (scripted model)", () => {
     await mountAssistant();
     await typeAndSend("What if I take MATH1010 section 001 with HO SIU MING instead?");
     await waitFor(
-      () => expect(screen.getByRole("region", { name: "Hypothetical timetable preview" })).toBeTruthy(),
+      () => expect(screen.getByRole("region", { name: "Proposed timetable change" })).toBeTruthy(),
       { timeout: 10000 },
     );
 

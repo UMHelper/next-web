@@ -7,6 +7,7 @@ import { z } from "zod/v4";
 
 import { ToolFailureAlert } from "@/components/assistant/tool-failure-alert";
 import WeekGrid from "@/components/timetable/week-grid";
+import ProposalCard from "@/components/timetable/proposal-card";
 import {
   PREVIEW_TIMETABLE_TOOL_NAME,
   parseTimetablePreviewResult,
@@ -271,9 +272,8 @@ function ReadyPreview({ data }: { data: Extract<TimetablePreviewResult, { status
     return keys;
   }, [data.sections]);
 
-  const regionLabel =
-    data.kind === "saved" ? "Saved timetable preview" : "Hypothetical timetable preview";
-  const heading = data.kind === "saved" ? "Saved timetable" : "Preview · Not saved";
+  const regionLabel = data.kind === "saved" ? "Saved timetable preview" : "Proposed timetable change";
+  const heading = data.kind === "saved" ? "Saved timetable" : "Proposed change";
   const subline =
     data.plan !== null ? `${data.plan.name} · ${data.term}` : data.term;
 
@@ -339,6 +339,8 @@ function ReadyPreview({ data }: { data: Extract<TimetablePreviewResult, { status
           >
             Open My Timetable
           </Link>
+        ) : data.proposal ? (
+          <ProposalCard proposal={data.proposal} variant="actions" />
         ) : (
           <p>Not saved. Add sections yourself from the course page or My Timetable.</p>
         )}
@@ -349,7 +351,41 @@ function ReadyPreview({ data }: { data: Extract<TimetablePreviewResult, { status
 }
 
 function PreviewBody({ data }: { data: TimetablePreviewResult }) {
-  if (data.status === "ready") return <ReadyPreview data={data} />;
+  if (data.status === "ready") {
+    if (data.proposal?.kind === "import") {
+      return <ProposalCard proposal={data.proposal} title="Import from SI WEB" />;
+    }
+    return <ReadyPreview data={data} />;
+  }
+
+  if (data.status === "no_pasted_timetable") {
+    return (
+      <p className="min-w-0 rounded-lg border p-3 text-sm text-muted-foreground">
+        Paste your SI WEB timetable into the chat first.
+      </p>
+    );
+  }
+
+  if (data.status === "nothing_to_import") {
+    return (
+      <div className="min-w-0 space-y-1 rounded-lg border p-3 text-sm">
+        <p>None of the pasted sections are offered this term.</p>
+        <ul className="space-y-0.5 text-xs text-muted-foreground">
+          {data.unresolved.map((item) => (
+            <li key={`${item.reason}-${item.label}`}>{item.label}</li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+
+  if (data.status === "too_many_sections") {
+    return (
+      <p className="min-w-0 rounded-lg border p-3 text-sm text-destructive-strong">
+        {`This would make ${data.count} sections; a plan holds at most ${data.limit}.`}
+      </p>
+    );
+  }
 
   if (data.status === "needs_section") {
     return (

@@ -77,4 +77,19 @@ describe("assistant read-only planner guard", () => {
       expect(READ_ONLY_TOOL_ALLOWLIST.has(name), name).toBe(true);
     }
   });
+
+  it("reaches planner writes only through the approval card", () => {
+    const allowed = new Set(["planner-provider", "week-grid", "proposal-card"]);
+    const files = [join(process.cwd(), "lib/assistant"), join(process.cwd(), "components/assistant")].flatMap(
+      (root) => listSourceFiles(root),
+    );
+    for (const file of files) {
+      const content = readFileSync(file, "utf8");
+      const pattern = /from "@\/components\/timetable\/([\w-]+)"/g;
+      let match: RegExpExecArray | null;
+      while ((match = pattern.exec(content)) !== null) {
+        expect(allowed.has(match[1]), `${file} imports components/timetable/${match[1]}`).toBe(true);
+      }
+    }
+  });
 });

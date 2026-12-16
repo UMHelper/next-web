@@ -102,12 +102,15 @@ function SectionGroup({
 export default function ProposalCard({
   proposal,
   title = "Proposed timetable change",
+  variant = "full",
 }: {
   proposal: TimetableProposal;
   title?: string;
+  variant?: "full" | "actions";
 }) {
   const { activePlan, store, loadState, currentTerm, createPlan, setPlanSections, resolveConflict } =
     useTimetablePlanner();
+  const full = variant === "full";
   const [mode, setMode] = useState<ImportMode>("replace");
   const [approved, setApproved] = useState<{ clientRef: string; snapshot: ReadyProposal } | null>(null);
   const [rejected, setRejected] = useState(false);
@@ -182,11 +185,16 @@ export default function ProposalCard({
   const term = currentTerm ? formatAcademicYear(currentTerm.year, currentTerm.sem) : null;
 
   return (
-    <section aria-label={title} className="min-w-0 space-y-3 rounded-lg border border-border p-3 text-sm">
-      <header className="space-y-0.5">
-        <h3 className="text-base font-semibold leading-snug">{title}</h3>
-        <p className="text-xs text-muted-foreground">{[planName, term].filter(Boolean).join(" · ")}</p>
-      </header>
+    <section
+      aria-label={full ? title : undefined}
+      className={full ? "min-w-0 space-y-3 rounded-lg border border-border p-3 text-sm" : "min-w-0 space-y-2 text-sm"}
+    >
+      {full && (
+        <header className="space-y-0.5">
+          <h3 className="text-base font-semibold leading-snug">{title}</h3>
+          <p className="text-xs text-muted-foreground">{[planName, term].filter(Boolean).join(" · ")}</p>
+        </header>
+      )}
 
       {canChooseMode && !approved && !rejected && (
         <div className="space-y-1">
@@ -217,23 +225,27 @@ export default function ProposalCard({
 
       {shown && (
         <>
-          <div className="overflow-hidden rounded border border-border-subtle p-1">
-            <WeekGrid sections={shown.result} mini emphasizeKeys={addedKeys} />
-          </div>
-          <SectionGroup
-            heading="Adding"
-            sections={shown.sections.filter((item) => item.change === "added")}
-            unscheduled={shown.unscheduled}
-          />
+          {full && (
+            <div className="overflow-hidden rounded border border-border-subtle p-1">
+              <WeekGrid sections={shown.result} mini emphasizeKeys={addedKeys} />
+            </div>
+          )}
+          {full && (
+            <SectionGroup
+              heading="Adding"
+              sections={shown.sections.filter((item) => item.change === "added")}
+              unscheduled={shown.unscheduled}
+            />
+          )}
           <SectionGroup
             heading="Leaving"
             sections={shown.sections.filter((item) => item.change === "leaving")}
             unscheduled={shown.unscheduled}
           />
-          {shown.unchanged.length > 0 && (
+          {full && shown.unchanged.length > 0 && (
             <p className="text-xs text-muted-foreground">Unchanged: {shown.unchanged.join(", ")}</p>
           )}
-          {shown.conflicts.length > 0 && (
+          {full && shown.conflicts.length > 0 && (
             <div className="space-y-1">
               <h4 className="text-xs font-semibold text-destructive-strong">Clashes ({shown.conflicts.length})</h4>
               <ul className="space-y-0.5 text-xs text-destructive-strong">

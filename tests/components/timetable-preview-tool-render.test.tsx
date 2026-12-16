@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TimetablePreviewToolResult } from "@/components/assistant/timetable-preview-tool-render";
 import { runPreviewTimetable } from "@/lib/assistant/timetable-preview";
@@ -12,6 +12,9 @@ import type { AssistantCourseSectionsOutput } from "@/lib/assistant/assistant-ou
 import type { GetCourseSectionsOutput } from "@/lib/mcp/schemas";
 import { buildReviewPath } from "@/lib/site";
 import { FIXTURE_CATALOG_SECTIONS, FIXTURE_PLAN } from "@/tests/fixtures/timetable-plan";
+import { plannerState } from "@/tests/helpers/planner-state";
+import { normalizePlanSection } from "@/lib/timetable/schema";
+import { planVersion } from "@/lib/timetable/proposal";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -24,6 +27,9 @@ vi.mock("next/link", () => ({
     </a>
   ),
 }));
+
+const plannerMock = vi.hoisted(() => vi.fn());
+vi.mock("@/components/timetable/planner-provider", () => ({ useTimetablePlanner: plannerMock }));
 
 const fixtureLookup = (code: string, instructor: string): GetCourseSectionsOutput | undefined =>
   FIXTURE_CATALOG_SECTIONS.find(
@@ -59,6 +65,16 @@ afterEach(() => {
   cleanup();
 });
 
+beforeEach(() => {
+  plannerMock.mockReturnValue({
+    ...plannerState(FIXTURE_PLAN),
+    currentTerm: { year: 2026, sem: 1 },
+    createPlan: vi.fn(),
+    setPlanSections: vi.fn(() => ({ ok: true })),
+    resolveConflict: vi.fn(),
+  });
+});
+
 describe("TimetablePreviewToolResult", () => {
   it("renders a saved preview with term, five day tabs and the conflict day selected", async () => {
     const payload = await runPreviewTimetable(readyState(), {}, deps());
@@ -86,7 +102,7 @@ describe("TimetablePreviewToolResult", () => {
     expect(screen.getByText("Free 11:15–14:00 · 2h 45m")).toBeTruthy();
   });
 
-  it("labels a hypothetical preview as not saved and names the replacement", async () => {
+  it("labels a proposed change and offers approval", async () => {
     const payload = await runPreviewTimetable(
       readyState(),
       { add: [{ code: "MATH1010", instructor: "HO SIU MING", section: "001" }] },
@@ -94,11 +110,14 @@ describe("TimetablePreviewToolResult", () => {
     );
     render(<TimetablePreviewToolResult status="complete" result={JSON.stringify(payload)} />);
 
-    expect(screen.getByRole("region", { name: "Hypothetical timetable preview" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Preview · Not saved" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Proposed timetable change" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Proposed change" })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: /Monday/ }));
     expect(screen.getByText("Replaces MATH1010-002")).toBeTruthy();
     expect(screen.getByText("Added in preview")).toBeTruthy();
+    expect(screen.getByText("Leaving (1)")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Nothing changes until you approve.");
+    expect(screen.getByRole("button", { name: "Approve" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Open My Timetable" })).toBeNull();
   });
 
@@ -207,5 +226,50 @@ describe("TimetablePreviewToolResult", () => {
 
     const link = screen.getByRole("link", { name: "CISC2001-001" });
     expect(link.getAttribute("href")).toBe(buildReviewPath("CISC2001", "WONG KA KI"));
+  });
+
+  it("mounts the full card for a pasted import", () => {
+    const imported = normalizePlanSection({
+      courseCode: "CISC3001",
+      prof: "LEE",
+      section: "001",
+      schedules: [{ date: "SAT", time: "09:00-12:00", location: "" }],
+    });
+    const result = {
+      status: "ready",
+      kind: "hypothetical",
+      plan: { name: "My plan", year: 2026, sem: 1 },
+      term: "2026/2027 AY Sem 1",
+      version: planVersion(FIXTURE_PLAN.payload.sections),
+      focusDay: "SAT",
+      sections: [{ ...imported, origin: "added" }],
+      replaced: [],
+      partial: [],
+      facts: { conflicts: [], unscheduled: [], complete: true },
+      leaving: [],
+      proposal: {
+        kind: "import",
+        baseVersion: planVersion(FIXTURE_PLAN.payload.sections),
+        operations: [{ type: "import", sections: [imported] }],
+        unresolved: [],
+      },
+    };
+    render(<TimetablePreviewToolResult status="complete" result={JSON.stringify(result)} />);
+
+    const card = screen.getByRole("region", { name: "Import from SI WEB" });
+    expect(within(card).getByRole("radiogroup", { name: "How to import" })).toBeTruthy();
+    expect(screen.queryByRole("tablist")).toBeNull();
+  });
+
+  it.each([
+    [{ status: "no_pasted_timetable" }, "Paste your SI WEB timetable into the chat first."],
+    [
+      { status: "nothing_to_import", unresolved: [{ label: "ECON1001-003", reason: "not_offered" }] },
+      "None of the pasted sections are offered this term.",
+    ],
+    [{ status: "too_many_sections", count: 31, limit: 30 }, "This would make 31 sections; a plan holds at most 30."],
+  ])("explains %j", (result, text) => {
+    render(<TimetablePreviewToolResult status="complete" result={JSON.stringify(result)} />);
+    expect(screen.getByText(text)).toBeTruthy();
   });
 });

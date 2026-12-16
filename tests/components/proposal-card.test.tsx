@@ -348,4 +348,16 @@ describe("ProposalCard", () => {
     expect(screen.getByText("ECON1001-003: not offered this term")).toBeTruthy();
     expect(screen.getByText("no meeting times")).toBeTruthy();
   });
+
+  it("shows only the decision in the actions variant", () => {
+    const value = planner({ activePlan: plan([A, B]) });
+    render(<ProposalCard proposal={edit([A, B], [{ type: "remove", courseCode: "ECON1001" }])} variant="actions" />);
+
+    expect(screen.queryByRole("region")).toBeNull();
+    expect(screen.queryByText(/^Adding/)).toBeNull();
+    expect(screen.queryByText(/^Unchanged/)).toBeNull();
+    expect(screen.getByText("Leaving (1)")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(value.setPlanSections).toHaveBeenCalledWith("plan-1", [A]);
+  });
 });
