@@ -478,7 +478,7 @@ describe("ASSISTANT_PROMPT", () => {
     ["no saved claims", "Never say a change was saved, added or removed"],
     ["no seat data", "What2Reg has no seat, quota or waitlist data"],
     ["pasted import", "source pasted_import and nothing else"],
-    ["add/drop alternatives", "Do not write get in or get into"],
+    ["add/drop alternatives", "Never include get in, get into, or get a seat"],
     ["language", "reply in the language of the student's latest message"],
     ["ambiguous referent", "When kind is ambiguous, ask the ask text and do not call a course tool"],
     ["objective tool selection", "browsing a list is search_catalog"],

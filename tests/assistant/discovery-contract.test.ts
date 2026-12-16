@@ -214,7 +214,7 @@ describe("objective tool-selection prompt", () => {
     expect(source).toContain(DISCOVERY_SELECTION_BULLET);
     expect(source.length - PROMPT_SOURCE_BASELINE_CHARS).toBeLessThanOrEqual(1_000);
     expect(promptFingerprint()).not.toBe(PREVIOUS_PROMPT_FINGERPRINT);
-    expect(promptFingerprint()).toMatchInlineSnapshot(`"f17b5f3689ce"`);
+    expect(promptFingerprint()).toMatchInlineSnapshot(`"9653252fbccc"`);
   });
 });
 
