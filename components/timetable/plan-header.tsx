@@ -13,6 +13,7 @@ export default function PlanHeader({
   onCreate,
   onRename,
   onDelete,
+  actions,
 }: {
   plans: LocalPlan[];
   activePlan: LocalPlan;
@@ -20,6 +21,7 @@ export default function PlanHeader({
   onCreate: () => void;
   onRename: (clientRef: string, name: string) => void;
   onDelete: (clientRef: string) => void;
+  actions?: React.ReactNode;
 }) {
   const [name, setName] = useState(activePlan.name);
 
@@ -60,6 +62,7 @@ export default function PlanHeader({
       </div>
 
       <div className="flex items-center gap-2">
+        {actions}
         <ShareDialog plan={activePlan} />
         <button
           type="button"
