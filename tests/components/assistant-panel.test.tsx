@@ -76,6 +76,7 @@ vi.mock("@/components/assistant/assistant-chat", () => ({
 import AssistantPanel from "@/components/assistant/assistant-panel";
 import { EXAMPLE_QUESTIONS } from "@/lib/assistant/example-questions";
 import { PAGE_CONTEXT_DESCRIPTION } from "@/lib/assistant/page-context";
+import { PASTED_IMPORT_CONTEXT_DESCRIPTION } from "@/lib/assistant/pasted-import";
 import { TIMETABLE_PREVIEWS_CONTEXT_DESCRIPTION } from "@/lib/assistant/timetable-previews";
 import {
   TIMETABLE_CONTEXT_DESCRIPTION,
@@ -230,5 +231,11 @@ describe("AssistantPanel", () => {
     expect(screen.getByTestId("chat-notice").textContent).toBe(
       "Too many requests. Please try again later.",
     );
+  });
+
+  it("registers an empty pasted timetable context", () => {
+    render(<AssistantPanel suppressed={false} />);
+    const pasted = contexts().find((context) => context.description === PASTED_IMPORT_CONTEXT_DESCRIPTION);
+    expect(pasted?.value).toBe(JSON.stringify({ v: 1, pairs: [] }));
   });
 });

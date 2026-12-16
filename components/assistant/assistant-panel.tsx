@@ -18,6 +18,8 @@ import { EXAMPLE_QUESTIONS } from "@/lib/assistant/example-questions";
 import { NAVIGATE_DESCRIPTION, navigateParameters } from "@/lib/assistant/navigation";
 import { PAGE_CONTEXT_DESCRIPTION, describePage } from "@/lib/assistant/page-context";
 import { useTimetableContext } from "./use-timetable-context";
+import { PastedImportProvider } from "./pasted-import-store";
+import { usePastedImportContext } from "./use-pasted-import-context";
 
 import { useTimetablePlanner } from "@/components/timetable/planner-provider";
 import { timetableVersion } from "@/lib/timetable/analysis";
@@ -54,6 +56,7 @@ function AssistantTools() {
   const page = useMemo(() => JSON.stringify(describePage(pathname)), [pathname]);
 
   useTimetableContext();
+  usePastedImportContext();
   useAgentContext({ description: PAGE_CONTEXT_DESCRIPTION, value: page });
   useConfigureSuggestions(SUGGESTIONS);
 
@@ -191,21 +194,23 @@ export default function AssistantPanel({
         onError={({ error }) => setNotice(describeAssistantError(error.message))}
       >
         <CatalogFilterProvider>
-          <PlannerVersionScope>
-            <AssistantTools />
-            {shown ? (
-              <AssistantChat
-                panelRef={attachPanel}
-                panelOpen={open}
-                initialPrompt={initialPrompt}
-                autoSend={autoSend}
-                onPromptConsumed={onPromptConsumed}
-                onClose={close}
-                notice={notice}
-                onClearNotice={() => setNotice(null)}
-              />
-            ) : null}
-          </PlannerVersionScope>
+          <PastedImportProvider>
+            <PlannerVersionScope>
+              <AssistantTools />
+              {shown ? (
+                <AssistantChat
+                  panelRef={attachPanel}
+                  panelOpen={open}
+                  initialPrompt={initialPrompt}
+                  autoSend={autoSend}
+                  onPromptConsumed={onPromptConsumed}
+                  onClose={close}
+                  notice={notice}
+                  onClearNotice={() => setNotice(null)}
+                />
+              ) : null}
+            </PlannerVersionScope>
+          </PastedImportProvider>
         </CatalogFilterProvider>
       </CopilotKitProvider>
       <ResizeHandle visible={shown} panelRef={panelRef} />

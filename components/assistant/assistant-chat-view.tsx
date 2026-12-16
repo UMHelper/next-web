@@ -15,6 +15,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  type ClipboardEvent,
   type ReactNode,
   type RefCallback,
 } from "react";
@@ -75,6 +76,11 @@ export type AssistantChatViewProps = {
   toolRenderer?: {
     names: ReadonlySet<string>;
     render: (call: ToolCall, result: ToolMessage | undefined) => ReactNode;
+  };
+  composer?: {
+    attachment?: ReactNode;
+    onPaste?: (event: ClipboardEvent<HTMLTextAreaElement>) => void;
+    allowEmptySubmit?: boolean;
   };
 };
 
@@ -374,6 +380,7 @@ export function AssistantChatView({
   panelRef,
   panelOpen = true,
   toolRenderer,
+  composer,
 }: AssistantChatViewProps) {
   const { viewportRef, contentRef, showScrollButton, onScroll, scrollToBottom, scrollTogglePreserver } =
     useConversationScroll();
@@ -534,6 +541,9 @@ export function AssistantChatView({
           onStop={onStop}
           isRunning={isRunning}
           disabled={!isReady}
+          attachment={composer?.attachment}
+          onPaste={composer?.onPaste}
+          allowEmptySubmit={composer?.allowEmptySubmit}
         />
         <p className="mt-2 px-1 text-center text-[10px] leading-snug text-muted-foreground">
           Not affiliated with UM. AI responses are for reference only.
