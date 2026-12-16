@@ -47,7 +47,7 @@ describe("assistant server tools", () => {
   it("registers every read-only tool, including present_response", () => {
     expect(createAssistantTools().map((tool) => tool.name)).toEqual([...ASSISTANT_SERVER_TOOL_NAMES]);
     expect(ASSISTANT_SERVER_TOOL_NAMES).toContain("present_response");
-    expect(ASSISTANT_SERVER_TOOL_NAMES.at(-1)).toBe("preview_timetable");
+    expect(ASSISTANT_SERVER_TOOL_NAMES.at(-1)).toBe("propose_timetable_change");
   });
 
   it("describes present_response as a receipt-backed card request", () => {
@@ -491,8 +491,8 @@ describe("tool descriptions carry moved procedures", () => {
     expect(text).toContain("even if get_course fails");
   });
 
-  it("preview_timetable", () => {
-    expect(description("preview_timetable")).toContain("never pick one");
+  it("propose_timetable_change", () => {
+    expect(description("propose_timetable_change")).toContain("never pick one");
   });
 
   it("get_course_sections", () => {

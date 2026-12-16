@@ -792,7 +792,7 @@ describe("assistant V2.3 integration (scripted model)", () => {
     expect(h.mutate).not.toHaveBeenCalled();
   }, 60_000);
 
-  it("shows the saved preview when the model calls preview_timetable (A5, A9)", async () => {
+  it("shows the saved preview when the model calls propose_timetable_change (A5, A9)", async () => {
     await mountAssistant();
     await typeAndSend("Show me my timetable.");
     await waitFor(

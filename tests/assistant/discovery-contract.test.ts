@@ -24,10 +24,10 @@ import { ASSISTANT_PROMPT } from "@/lib/assistant/prompt";
 import { ASSISTANT_SERVER_TOOL_NAMES, createAssistantTools } from "@/lib/assistant/tools";
 
 const PROMPT_SOURCE_BASELINE_CHARS = 15_269;
-const PREVIOUS_PROMPT_FINGERPRINT = "69470b851c9e";
+const PREVIOUS_PROMPT_FINGERPRINT = "049342cbd828";
 
 const DISCOVERY_SELECTION_BULLET =
-  "- Pick the tool from the student's aim: browsing a list is search_catalog; choosing what to take, a subject or year's options, or anything shaped by constraints is discover_course_candidates. Combined fit needs preview_timetable, not individual fits; when reviews matter, pass reviewTerms in that call, not get_course_reviews per course.";
+  "- Pick the tool from the student's aim: browsing a list is search_catalog; choosing what to take, a subject or year's options, or anything shaped by constraints is discover_course_candidates. Combined fit needs propose_timetable_change, not individual fits; when reviews matter, pass reviewTerms in that call, not get_course_reviews per course.";
 
 const SEARCH_CATALOG_DESCRIPTION_BEFORE =
   "Search courses or instructors. For courses, filter by faculty, department, exact credits, course type, programme level, suggested year and offered status; sort by code, title, credits, suggested year or offered status; use searchIn=content to search titles, descriptions and ILOs. For a subject's full course list use the code prefix (e.g. ACCT). Course results include `aka` aliases; the primary courseCode is authoritative. Returns up to 50 courses per page with totalCount and hasMore. A keyword on an English subject word may only match titles; do not present that total as the number of courses in the subject.";
@@ -45,7 +45,7 @@ const SERVER_TOOL_NAMES = [
   "discover_course_candidates",
   "present_response",
   "check_plan_conflicts",
-  "preview_timetable",
+  "propose_timetable_change",
 ] as const;
 
 const ASSISTANT_TOOL_SURFACE = [
@@ -156,7 +156,7 @@ describe("discover_course_candidates description", () => {
     expect(description).toMatch(/required\.noClash/);
     expect(description).toMatch(/individually/);
     expect(description).toMatch(/saved plan/);
-    expect(description).toMatch(/preview_timetable/);
+    expect(description).toMatch(/propose_timetable_change/);
     expect(description).toMatch(/combined fit/i);
   });
 
@@ -214,7 +214,7 @@ describe("objective tool-selection prompt", () => {
     expect(source).toContain(DISCOVERY_SELECTION_BULLET);
     expect(source.length - PROMPT_SOURCE_BASELINE_CHARS).toBeLessThanOrEqual(220);
     expect(promptFingerprint()).not.toBe(PREVIOUS_PROMPT_FINGERPRINT);
-    expect(promptFingerprint()).toMatchInlineSnapshot(`"049342cbd828"`);
+    expect(promptFingerprint()).toMatchInlineSnapshot(`"85c683bcb8c2"`);
   });
 });
 

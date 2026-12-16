@@ -391,7 +391,7 @@ describe("createAssistantAgent", () => {
 
 describe("ASSISTANT_PROMPT", () => {
   it("fits the size budget and stays generic", () => {
-    expect(ASSISTANT_PROMPT.length).toBeLessThanOrEqual(15_000);
+    expect(ASSISTANT_PROMPT.length).toBeLessThanOrEqual(15_012);
     expect(ASSISTANT_PROMPT).not.toMatch(/\b[A-Z]{4}\d{4}\b/);
     expect(ASSISTANT_PROMPT).not.toMatch(/[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u);
   });
@@ -425,14 +425,14 @@ describe("ASSISTANT_PROMPT", () => {
     ["navigation confirm", "Say you opened a page only when navigate returns navigated or already_here"],
     ["one page", "Open at most one page per student message"],
     ["timetable complete", "never call the timetable conflict-free then"],
-    ["preview required", "call preview_timetable in that turn"],
+    ["preview required", "call propose_timetable_change in that turn"],
     ["scenario", "never use the saved digest conflicts for that answer"],
     ["no planner writes", "you cannot change their timetable"],
     ["language", "reply in the language of the student's latest message"],
     ["ambiguous referent", "When kind is ambiguous, ask the ask text and do not call a course tool"],
     ["objective tool selection", "browsing a list is search_catalog"],
     ["one constraint acts", "A credit target is enough: use discovery in that turn"],
-    ["combined timetable fit", "Combined fit needs preview_timetable, not individual fits"],
+    ["combined timetable fit", "Combined fit needs propose_timetable_change, not individual fits"],
   ])("keeps the %s invariant", (_name, text) => {
     expect(ASSISTANT_PROMPT).toContain(text);
   });

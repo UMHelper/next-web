@@ -1495,7 +1495,7 @@ describe("AssistantChatView", () => {
       expect(screen.getAllByText("Searched courses")).toHaveLength(1);
     });
 
-    it("mounts a preview_timetable result automatically", async () => {
+    it("mounts a propose_timetable_change result automatically", async () => {
       const previewBody = JSON.stringify(await runPreviewTimetable(previewReadyState(), {}, previewDeps()));
       renderView({
         messages: [

@@ -1357,7 +1357,7 @@ describe("summarizeDiscovery", () => {
       metricGrade("conflict", [{ name: "check_plan_conflicts", args: {} }], { discovery: "optional" }).toolChoice,
     ).toBe("conflict");
     expect(
-      metricGrade("preview", [{ name: "preview_timetable", args: {} }], { discovery: "optional" }).toolChoice,
+      metricGrade("preview", [{ name: "propose_timetable_change", args: {} }], { discovery: "optional" }).toolChoice,
     ).toBe("preview");
     expect(
       metricGrade("other", [{ name: "count_reviews", args: {} }], { discovery: "optional" }).toolChoice,

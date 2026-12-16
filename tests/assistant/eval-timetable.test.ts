@@ -117,7 +117,7 @@ function previewCall(kind: "saved" | "hypothetical", status: "ready" | "needs_se
     status === "ready"
       ? JSON.stringify({ status: "ready", kind })
       : JSON.stringify({ status: "needs_section", courseCode: "MATH1010", instructor: "HO SIU MING", options: [] });
-  return { name: "preview_timetable", args: {}, result };
+  return { name: "propose_timetable_change", args: {}, result };
 }
 
 beforeEach(() => {

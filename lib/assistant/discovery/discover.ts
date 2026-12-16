@@ -74,7 +74,7 @@ export const defaultDiscoveryDeps: DiscoveryDeps = {
 };
 
 const DISCOVERY_NOTES = [
-  "required.noClash checks each returned section against the saved plan separately; two individually compatible sections can still clash—use preview_timetable for a combined check.",
+  "required.noClash checks each returned section against the saved plan separately; two individually compatible sections can still clash—use propose_timetable_change for a combined check.",
   "mutualClashes lists overlaps among the returned best sections only; it is not proof they all fit together.",
   "Ratings are past students' reports for this instructor's offering of the course.",
   "The site has no official exam format, prerequisite, seat or workload data.",

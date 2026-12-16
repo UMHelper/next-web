@@ -31,7 +31,7 @@ const READ_ONLY_TOOL_ALLOWLIST = new Set([
   "discover_course_candidates",
   "present_response",
   "check_plan_conflicts",
-  "preview_timetable",
+  "propose_timetable_change",
   "navigate",
   "filter_catalog_results",
   "AGUISendStateSnapshot",

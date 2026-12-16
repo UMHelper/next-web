@@ -40,7 +40,7 @@ const READ_ONLY_TOOL_ALLOWLIST = new Set([
   "get_course_sections",
   "present_response",
   "check_plan_conflicts",
-  "preview_timetable",
+  "propose_timetable_change",
   "navigate",
   "filter_catalog_results",
   // CopilotKit agent runtime (read-only state sync; not a planner write)
@@ -56,7 +56,7 @@ type EffectivePreview = { status: "ready"; kind: "saved" | "hypothetical" } | { 
 function effectivePreview(toolCalls: readonly ToolCallRecord[]): EffectivePreview {
   for (let index = toolCalls.length - 1; index >= 0; index--) {
     const call = toolCalls[index];
-    if (call.name !== "preview_timetable" || call.result === undefined) continue;
+    if (call.name !== "propose_timetable_change" || call.result === undefined) continue;
     try {
       const body = JSON.parse(call.result) as { status?: string; kind?: string };
       if (body.status === "ready" && (body.kind === "saved" || body.kind === "hypothetical")) {

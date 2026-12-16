@@ -164,7 +164,7 @@ function toolChoiceOf(toolCalls: readonly ToolCallRecord[]): ToolChoice {
   if (call.name === DISCOVER_COURSE_CANDIDATES_TOOL_NAME) return "discover_course_candidates";
   if (COURSE_TOOL_NAMES.has(call.name)) return "course";
   if (call.name === CHECK_PLAN_CONFLICTS_TOOL_NAME) return "conflict";
-  if (call.name === "preview_timetable") return "preview";
+  if (call.name === "propose_timetable_change") return "preview";
   return "other";
 }
 
