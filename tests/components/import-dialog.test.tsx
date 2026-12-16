@@ -1,5 +1,5 @@
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { plannerMock, resolveImportMock } = vi.hoisted(() => ({
@@ -120,8 +120,9 @@ describe("ImportDialog", () => {
     });
 
     const beforeStale = screen.getByTestId("proposal").textContent ?? "";
-    settleFirst(firstResolution);
-    await Promise.resolve();
+    await act(async () => {
+      settleFirst(firstResolution);
+    });
 
     const afterStale = screen.getByTestId("proposal").textContent ?? "";
     expect(afterStale).toBe(beforeStale);
