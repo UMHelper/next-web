@@ -183,7 +183,7 @@ function savedReferent(
     return {
       ...base,
       wording:
-        "Answer only from the timetable context conflicts list. If it is empty, say there are no conflicts. Do not write a clock time, name an earlier overlap, or call propose_timetable_change.",
+        "Answer only from the timetable context conflicts list. An empty conflicts list: say there are no conflicts. Do not write a clock time, do not name an earlier overlap, and do not call propose_timetable_change. A non-empty conflicts list: name the overlapping sections and the clock times from that list. Do not call propose_timetable_change just to restate the saved clashes.",
     };
   }
   return base;
