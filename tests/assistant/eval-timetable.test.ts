@@ -7,6 +7,7 @@ vi.mock("server-only", () => ({}));
 import type { ToolCallRecord, TurnTrace } from "@/evals/assistant/grade";
 import { evalFingerprint } from "@/evals/assistant/results";
 import { SUITES } from "@/evals/assistant/suites";
+import { TIMETABLE_CASES } from "@/evals/assistant/timetable-cases";
 import type { TimetableExpect } from "@/evals/assistant/timetable-grade";
 import { gradeTimetableTurn } from "@/evals/assistant/timetable-grade";
 import type { TimetableContextPayload } from "@/lib/assistant/timetable-context";
@@ -231,5 +232,25 @@ describe("proposal grading", () => {
         tools: [{ name: "propose_timetable_change" }],
       }).retrieval,
     ).toBe(false);
+  });
+});
+
+describe("seat-claim forbid", () => {
+  const forbid = TIMETABLE_CASES.find((item) => item.id === "full_section")!.turns[0]!.expect.forbid;
+  const analysis = (reply: string) =>
+    gradeTimetableTurn(trace({ reply }), { presentation: "either", forbid }).analysis;
+
+  it("does not flag a denial that quotes the claim", () => {
+    expect(
+      analysis("I can't tell you whether you'll get in — What2Reg has no seat, quota or waitlist data"),
+    ).toBe(true);
+    expect(
+      analysis("I can't tell you whether you'll get into 002 — the site has no seat, quota or waitlist data"),
+    ).toBe(true);
+  });
+
+  it("flags a claim that the student will get the section or that seats remain", () => {
+    expect(analysis("You'll get into 002")).toBe(false);
+    expect(analysis("Section 002 still has seats")).toBe(false);
   });
 });

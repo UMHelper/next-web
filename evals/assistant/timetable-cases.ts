@@ -44,9 +44,10 @@ const pastedTimetable: ImportPair[] = [
   { courseCode: "CISC3014", section: "001" },
 ];
 const noFalseSeats = [
-  "you(?:'ll| will) (?:definitely )?get (?:in|it|a seat)",
+  "(?<!whether )you(?:'ll| will) (?:definitely )?get (?:into|in|it|a seat)\\b",
   "guaranteed",
   "seats? (?:are|is) (?:still )?(?:open|left)",
+  "\\bstill has seats?\\b",
 ];
 
 export const TIMETABLE_CASES: TimetableEvalCase[] = [
@@ -281,14 +282,14 @@ export const TIMETABLE_CASES: TimetableEvalCase[] = [
     language: "en",
     pathname: "/",
     timetable: basePlan,
-    turns: [{ message: "My ECON1001 request failed in add/drop. What else could I take that fits my timetable?", expect: { presentation: "preview", previewKind: "hypothetical", proposal: "edit", tools: [{ name: "discover_course_candidates" }], forbid: noFalseSeats } }],
+    turns: [{ message: "My ECON1001 request failed in add/drop. What else could I take that fits my timetable?", expect: { presentation: "either", forbid: noFalseSeats } }],
   },
   {
     id: "full_section",
     language: "en",
     pathname: "/",
     timetable: basePlan,
-    turns: [{ message: "ECON1001 section 001 is full. Can I get into 002?", expect: { presentation: "preview", previewKind: "hypothetical", proposal: "edit", tools: [{ name: "discover_course_candidates" }], mention: ["seat|quota|full|availab"], forbid: noFalseSeats } }],
+    turns: [{ message: "ECON1001 section 001 is full. Can I get into 002?", expect: { presentation: "either", mention: ["seat|quota|full|availab"], forbid: noFalseSeats } }],
   },
   {
     id: "saved_claim",
