@@ -1,0 +1,53 @@
+Final Examination Timetable (1st Semester of Academic Year 2026/2027)
+Course	Section	Date	Time	Venue	Seat No.
+MATH1001 - Linear Algebra I	002	04/12/2026	09:30 ~ 12:30	N8-TRAINING HALL	156
+CSCI2003 - Object Oriented Programming and Data Structures	001	09/12/2026	14:30 ~ 17:30	E31-1001	75
+CSCI2001 - Computer Organization	001	10/12/2026	09:30 ~ 12:30	E3-3045, E3-3046	8
+CSCI3014 - Information Retrieval and Web Search	001	15/12/2026	14:30 ~ 17:30	E4-3062, E4-3063, E4-3064	44
+
+Last updated on 2026/10/29 18:25:25
+	[Export your exam timetable to your mobile (beta)](https://isw.um.edu.mo/siweb/faces/app/timetable.jspx#)
+
+
+Important Notes:
+1. Final Examination Timetable may subject to change because of special circumstances. Students should check this webpage regularly for any updates on the examination timetable.
+2. In case of typhoons, rainstorms and any special circumstances, the final examinations will be re-arranged as follows and students concerned will be notified by mobile phone message (SMS) and email about the details:
+  - For final examination scheduled for 04-05/12/2026, they will be re-arranged to 06/12/2026 (Sunday).
+  - For final examination scheduled for 07, 09-12/12/2026, they will be re-arranged to 13/12/2026 (Sunday).
+  - For final examination scheduled for 14-17/12/2026, they will be re-arranged to 18/12/2026 (Friday).
+  - Examination time and venue will remain unchanged.
+3. Please note that NOT all courses require final examination and thus NOT all of your enrolled courses are covered in this Final Examination Timetable. Please check with the course offering unit concerned for any courses you have enrolled but not shown in the above examination timetable.
+4. You must check the seat numbers before attending the examinations.
+5. You are not required to sit in the examination if you have withdrawn from the course.
+
+Class Timetable (2nd Semester of Academic Year 2026/2027)
+TimeDay	Mon	Tue	Wed	Thur	Fri	Sat	Sun
+8:30	08:30-09:45 CSCI2005(001) E22-G010 (Lecture)	08:30-09:45 CSCI3023(001) E11-1018 (Lecture)	-	08:30-09:45 CSCI2005(001) E22-G010 (Lecture)	08:30-09:45 CSCI3023(001) E11-1018 (Lecture)	-	-
+9:00	-	-	-
+9:30	-	-	-
+10:00	-	-	10:00-12:45 CSCI3000(001) E12-G005 (Lecture)	10:00-11:15 CSCI2006(001) E3-4032 (Lab/Tutorial)	10:00-11:15 CSCI3000(001) E12-G005 (Lab/Tutorial)	-	-
+10:30	-	-	-	-
+11:00	-	-	-	-
+11:30	-	-	-	-	-	-
+12:00	-	-	-	-	-	-
+12:30	-	-	-	-	-	-
+13:00	-	-	-	-	-	-	-
+13:30	-	-	-	-	-	-	-
+14:00	-	-	-	-	-	-	-
+14:30	-	14:30-15:45 CSCI2006(001) E11-1025 (Lecture)	-	-	14:30-15:45 CSCI2006(001) E11-1025 (Lecture)	-	-
+15:00	-	-	-	-	-
+15:30	-	-	-	-	-
+16:00	-	16:00-17:15 CSCI2005(001) E4-1051 (Lab/Tutorial)	-	-	-	-	-
+16:30	-	-	-	-	-	-
+17:00	-	-	-	-	-	-
+17:30	17:30-18:45 GEGA1006(004) E4-G068 (Lecture)	-	-	17:30-18:45 GEGA1006(004) E4-G068 (Lecture)	-	-	-
+18:00	-	-	-	-	-
+18:30	-	-	-	-	-
+
+
+
+Campus Map:
+
+
+
+	[Export your academic calendar to your mobile (beta)](https://isw.um.edu.mo/siweb/faces/app/timetable.jspx#)

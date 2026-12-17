@@ -14,20 +14,32 @@ export const normalizeSection = (value: string) => value.trim().toUpperCase();
 export const makeSectionKey = (courseCode: string, prof: string, section: string) =>
   `${normalizeCourseCode(courseCode)}|${normalizeProf(prof)}|${normalizeSection(section)}`;
 
-const WEEK_DAYS = ["MON", "TUE", "WED", "THU", "FRI"] as const;
+export const WEEKDAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"] as const;
 
-export type Weekday = (typeof WEEK_DAYS)[number];
+export type Weekday = (typeof WEEKDAYS)[number];
+
+const SCHOOL_DAYS: readonly Weekday[] = ["MON", "TUE", "WED", "THU", "FRI"];
+
+export const visibleWeekdays = (
+  sections: { schedules: { date: Weekday }[] }[],
+): Weekday[] => {
+  const used = new Set<Weekday>();
+  for (const section of sections) {
+    for (const schedule of section.schedules) used.add(schedule.date);
+  }
+  return WEEKDAYS.filter((day) => SCHOOL_DAYS.includes(day) || used.has(day));
+};
 
 export const normalizeSchedule = (schedule: {
   date?: unknown;
   time?: unknown;
   location?: unknown;
 }) => {
-  const date = String(schedule.date ?? "").trim().toUpperCase() as (typeof WEEK_DAYS)[number];
+  const date = String(schedule.date ?? "").trim().toUpperCase() as Weekday;
   const time = String(schedule.time ?? "").trim().replace(/\s+/g, "");
   const location = String(schedule.location ?? "").trim();
 
-  if (!WEEK_DAYS.includes(date)) return null;
+  if (!WEEKDAYS.includes(date)) return null;
   if (!/^\d{2}:\d{2}-\d{2}:\d{2}$/.test(time)) return null;
 
   const [start, end] = time.split("-");
@@ -39,7 +51,7 @@ export const normalizeSchedule = (schedule: {
 };
 
 export const scheduleSchema = z.object({
-  date: z.enum(WEEK_DAYS),
+  date: z.enum(WEEKDAYS),
   time: z.string().regex(/^\d{2}:\d{2}-\d{2}:\d{2}$/),
   location: z.string().optional().default(""),
 });

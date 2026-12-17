@@ -1,6 +1,11 @@
 import { z } from "zod";
 
 import { ASSISTANT_ACCESS_MODES } from "@/lib/assistant/access-mode";
+import {
+  ASSISTANT_LIMIT_FIELDS,
+  ASSISTANT_LIMIT_INTEGER_MAX,
+  ASSISTANT_LIMIT_MIN,
+} from "@/lib/assistant/limits";
 
 const clerkUserIdPattern = /^user_[A-Za-z0-9_-]+$/;
 const emailAddressPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -88,6 +93,16 @@ export const syncUmSchema = z
     }
   });
 
+const nullableLimit = (min: number, max: number) =>
+  z.union([z.null(), z.coerce.number().int().min(min).max(max)]).optional();
+
+const assistantLimitShape = Object.fromEntries(
+  ASSISTANT_LIMIT_FIELDS.map((field) => {
+    const min = ASSISTANT_LIMIT_MIN[field.key];
+    return [field.column, nullableLimit(min, ASSISTANT_LIMIT_INTEGER_MAX)];
+  }),
+);
+
 export const appConfigUpdateSchema = z
   .object({
     current_year: z.coerce.number().int().min(2000).max(2100).optional(),
@@ -99,6 +114,7 @@ export const appConfigUpdateSchema = z
       .nullable()
       .optional(),
     ai_assistant_access: z.enum(ASSISTANT_ACCESS_MODES).optional(),
+    ...assistantLimitShape,
   })
   .refine((value) => Object.keys(value).length > 0, { message: "no fields to update" });
 

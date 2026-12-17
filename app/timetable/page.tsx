@@ -5,17 +5,15 @@ import Link from "next/link";
 import { SignInButton, useUser } from "@clerk/nextjs";
 import { usePathname } from "next/navigation";
 
+import ImportDialog from "@/components/timetable/import-dialog";
 import PlanHeader from "@/components/timetable/plan-header";
 import PlannerSidebar from "@/components/timetable/planner-sidebar";
 import SectionList from "@/components/timetable/section-list";
 import WeekGrid from "@/components/timetable/week-grid";
 import { useTimetablePlanner } from "@/components/timetable/planner-provider";
 import { detectScheduleConflicts } from "@/lib/timetable/conflicts";
-
-const currentTerm = () => ({
-  year: Number(process.env.NEXT_PUBLIC_CURRENT_YEAR ?? 2026),
-  sem: Number(process.env.NEXT_PUBLIC_CURRENT_SEM ?? 1),
-});
+import { toast } from "@/lib/notify";
+import { PLANNER_TERM_UNAVAILABLE } from "@/lib/timetable/store";
 
 const TimetablePage = () => {
   const pathname = usePathname();
@@ -63,13 +61,18 @@ const TimetablePage = () => {
         <p className="mt-2 text-sm text-muted-foreground">
           Create your first timetable plan, then add courses from any review page.
         </p>
-        <button
-          type="button"
-          onClick={() => createPlan("我的课表", currentTerm())}
-          className="mt-6 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground"
-        >
-          Create timetable
-        </button>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (!createPlan("我的课表")) toast.error(PLANNER_TERM_UNAVAILABLE);
+            }}
+            className="rounded-md bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground"
+          >
+            Create timetable
+          </button>
+          <ImportDialog prominent />
+        </div>
         <div className="mt-4 text-xs text-foreground-subtle">
           or <Link className="underline" href="/">browse courses</Link>
         </div>
@@ -90,9 +93,12 @@ const TimetablePage = () => {
         plans={plans}
         activePlan={activePlan}
         onSelect={setActivePlan}
-        onCreate={() => createPlan(`我的课表 ${plans.length + 1}`, currentTerm())}
+        onCreate={() => {
+          if (!createPlan(`我的课表 ${plans.length + 1}`)) toast.error(PLANNER_TERM_UNAVAILABLE);
+        }}
         onRename={renamePlan}
         onDelete={deletePlan}
+        actions={<ImportDialog prominent={activePlan.payload.sections.length === 0} />}
       />
 
       <div className="flex items-center gap-4 text-sm text-muted-foreground">

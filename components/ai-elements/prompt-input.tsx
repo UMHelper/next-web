@@ -4,6 +4,7 @@ import { ArrowUp, Loader2, Square } from "lucide-react";
 import {
   useEffect,
   useRef,
+  type ClipboardEvent,
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
@@ -22,6 +23,9 @@ export function PromptInput({
   onStop,
   isRunning,
   disabled = false,
+  attachment,
+  onPaste,
+  allowEmptySubmit = false,
 }: {
   value: string;
   onValueChange: (value: string) => void;
@@ -29,9 +33,12 @@ export function PromptInput({
   onStop: () => void;
   isRunning: boolean;
   disabled?: boolean;
+  attachment?: ReactNode;
+  onPaste?: (event: ClipboardEvent<HTMLTextAreaElement>) => void;
+  allowEmptySubmit?: boolean;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const canSend = value.trim().length > 0 && !isRunning && !disabled;
+  const canSend = (value.trim().length > 0 || allowEmptySubmit) && !isRunning && !disabled;
 
   useEffect(() => {
     const textarea = textareaRef.current;
@@ -55,11 +62,13 @@ export function PromptInput({
   return (
     <form onSubmit={handleSubmit} className="w-full">
       <div className="rounded-2xl border border-border bg-background p-3 shadow-sm transition-all focus-within:border-brand/50 focus-within:ring-2 focus-within:ring-brand/20">
+        {attachment}
         <textarea
           ref={textareaRef}
           value={value}
           onChange={(event) => onValueChange(event.target.value)}
           onKeyDown={handleKeyDown}
+          onPaste={onPaste}
           rows={1}
           aria-label="Ask about courses"
           placeholder="Ask about a course or instructor…"

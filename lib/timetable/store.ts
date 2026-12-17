@@ -1,4 +1,4 @@
-import type { PlanSection, TimetablePlanPayload } from "./schema";
+import { normalizeCourseCode, planPayloadSchema, type PlanSection, type TimetablePlanPayload } from "./schema";
 
 export type SyncState =
   | "idle"
@@ -6,6 +6,10 @@ export type SyncState =
   | "offline"
   | "error"
   | "conflict";
+
+export type PlannerLoadState = "signed_out" | "loading" | "ready";
+
+export type PlannerServerLoad = "pending" | "ok" | "failed";
 
 export type LocalPlan = {
   clientRef: string;
@@ -36,7 +40,11 @@ export type TimetableStore = {
   activePlanByTerm: Record<string, string>;
   outbox: Mutation[];
   importedLegacyCart?: true;
+  currentTerm?: { year: number; sem: number };
 };
+
+export const PLANNER_TERM_UNAVAILABLE =
+  "Your timetable is still loading. Try again in a moment.";
 
 export const termKey = (year: number, sem: number) => `${year}:${sem}`;
 
@@ -176,6 +184,25 @@ export const applyReplaceSection = (
     },
     false,
   );
+};
+
+export const applySetSections = (
+  store: TimetableStore,
+  clientRef: string,
+  sections: PlanSection[],
+):
+  | { store: TimetableStore; error?: undefined }
+  | { store: TimetableStore; error: "missing" | "invalid" } => {
+  const plan = store.plans[clientRef];
+  if (!plan) return { store, error: "missing" };
+  const courses = new Set(sections.map((section) => normalizeCourseCode(section.courseCode)));
+  const payload = { ...plan.payload, sections };
+  if (courses.size !== sections.length || !planPayloadSchema.safeParse(payload).success) {
+    return { store, error: "invalid" };
+  }
+  return {
+    store: upsertPlanLocal(store, { ...plan, payload, syncState: "idle" }, false),
+  };
 };
 
 export const queueMutation = (

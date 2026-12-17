@@ -3,6 +3,7 @@ import {
   applyAddSection,
   applyRemoveSection,
   applyReplaceSection,
+  applySetSections,
   coalesceOutbox,
   createEmptyStore,
   queueMutation,
@@ -70,6 +71,23 @@ describe("timetable store", () => {
       "A|P|02",
     ]);
   });
+
+describe("applySetSections", () => {
+  it("replaces a plan's sections in one write", () => {
+    const store = upsertPlanLocal(createEmptyStore(), plan());
+    const result = applySetSections(store, "plan-1", [section("A", "ACCT1000"), section("B", "BIOL1000")]);
+    expect(result.error).toBeUndefined();
+    expect(result.store.plans["plan-1"].payload.sections.map((item) => item.key)).toEqual(["A", "B"]);
+  });
+
+  it("refuses two sections of one course and unknown plans", () => {
+    const store = upsertPlanLocal(createEmptyStore(), plan());
+    expect(applySetSections(store, "plan-1", [section("A", "ACCT1000"), section("B", "ACCT1000")]).error).toBe(
+      "invalid",
+    );
+    expect(applySetSections(store, "missing", []).error).toBe("missing");
+  });
+});
 
   it("coalesces pending updates for the same plan", () => {
     const withFirst = queueMutation(createEmptyStoreAndPlan(), {

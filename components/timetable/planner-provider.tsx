@@ -18,12 +18,14 @@ import {
   listPlans,
   TimetableApiError,
   updatePlan as updatePlanApi,
+  type PlanTerm,
   type ServerPlan,
 } from "@/lib/timetable/client";
 import {
   applyAddSection,
   applyRemoveSection,
   applyReplaceSection,
+  applySetSections,
   coalesceOutbox,
   createEmptyStore,
   queueMutation,
@@ -31,6 +33,8 @@ import {
   termKey,
   upsertPlanLocal,
   type LocalPlan,
+  type PlannerLoadState,
+  type PlannerServerLoad,
   type TimetableStore,
 } from "@/lib/timetable/store";
 import type { PlanSection } from "@/lib/timetable/schema";
@@ -40,9 +44,12 @@ type AddResult =
   | { ok: true }
   | { ok: false; error: "missing" | "duplicate" | "same-course" };
 
-type PlannerContextValue = {
+export type PlannerContextValue = {
   store: TimetableStore;
   activePlan?: LocalPlan;
+  loadState: PlannerLoadState;
+  serverLoad: PlannerServerLoad;
+  currentTerm: PlanTerm | null;
   syncState: "idle" | "saving" | "offline" | "error" | "conflict";
   addSection: (clientRef: string, section: PlanSection) => AddResult;
   replaceSection: (
@@ -51,7 +58,11 @@ type PlannerContextValue = {
     section: PlanSection,
   ) => void;
   removeSection: (clientRef: string, key: string) => void;
-  createPlan: (name: string, term: { year: number; sem: number }) => LocalPlan;
+  setPlanSections: (
+    clientRef: string,
+    sections: PlanSection[],
+  ) => { ok: true } | { ok: false; error: "missing" | "invalid" };
+  createPlan: (name: string) => LocalPlan | null;
   renamePlan: (clientRef: string, name: string) => void;
   deletePlan: (clientRef: string) => void;
   setActivePlan: (clientRef: string) => void;
@@ -96,6 +107,41 @@ const readStore = (userId: string): TimetableStore => {
   }
 };
 
+const takeLegacyCart = (store: TimetableStore, term: PlanTerm): TimetableStore | null => {
+  if (
+    typeof window === "undefined" ||
+    store.importedLegacyCart ||
+    Object.keys(store.plans).length > 0
+  ) {
+    return null;
+  }
+  const legacy = window.localStorage.getItem("timetableCart");
+  if (!legacy) return null;
+  try {
+    const migrated = migrateLegacyCart(JSON.parse(legacy), term);
+    if (!migrated) return null;
+    const clientRef = crypto.randomUUID();
+    const plan: LocalPlan = {
+      clientRef,
+      name: "我的课表",
+      year: term.year,
+      sem: term.sem,
+      payload: migrated,
+      revision: 0,
+      syncState: "idle",
+    };
+    window.localStorage.removeItem("timetableCart");
+    return queueMutation(upsertPlanLocal({ ...store, importedLegacyCart: true }, plan), {
+      type: "create_plan",
+      clientRef,
+      baseRevision: 0,
+    });
+  } catch {
+    window.localStorage.removeItem("timetableCart");
+    return null;
+  }
+};
+
 export const TimetablePlannerProvider = ({
   children,
 }: {
@@ -105,11 +151,16 @@ export const TimetablePlannerProvider = ({
   const userId = user?.id;
   const [store, setStore] = useState<TimetableStore>(() => createEmptyStore());
   const [hydrated, setHydrated] = useState(false);
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const [serverLoad, setServerLoad] = useState<PlannerServerLoad>("pending");
   const storeRef = useRef(store);
   const flushTimer = useRef<ReturnType<typeof setTimeout>>();
-  const flushingRef = useRef(false);
+  const flushPromiseRef = useRef<Promise<void> | null>(null);
+  const userIdRef = useRef(userId);
+  const flushGenerationRef = useRef(0);
 
   storeRef.current = store;
+  userIdRef.current = userId;
 
   const persist = useCallback(
     (next: TimetableStore) => {
@@ -128,8 +179,16 @@ export const TimetablePlannerProvider = ({
     [persist],
   );
 
-  const flushOutbox = useCallback(async () => {
-    if (!userId || flushingRef.current) return;
+  const flushOutbox = useCallback((): Promise<void> => {
+    const ownerUserId = userIdRef.current;
+    if (!ownerUserId) return Promise.resolve();
+    const inFlight = flushPromiseRef.current;
+    if (inFlight) return inFlight;
+
+    const generation = flushGenerationRef.current;
+    const stillOwned = () =>
+      userIdRef.current === ownerUserId && flushGenerationRef.current === generation;
+
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       const next = {
         ...storeRef.current,
@@ -141,97 +200,130 @@ export const TimetablePlannerProvider = ({
         ),
       };
       updateStore(next);
-      return;
+      return Promise.resolve();
     }
 
-    flushingRef.current = true;
-    try {
-      let current = storeRef.current;
+    let resolveRun: () => void = () => {};
+    const run = new Promise<void>((resolve) => {
+      resolveRun = resolve;
+    });
+    flushPromiseRef.current = run;
 
-      while (current.outbox.length > 0) {
-        const mutation = current.outbox[0];
-        const plan = current.plans[mutation.clientRef];
+    const applyMutation = (
+      clientRef: string,
+      mutationId: string,
+      patch: Partial<LocalPlan> | "delete",
+      snapshot?: LocalPlan,
+    ) => {
+      const fresh = storeRef.current;
+      if (patch === "delete") {
+        const removed = removePlanLocal(fresh, clientRef);
+        updateStore({
+          ...removed,
+          outbox: removed.outbox.filter((item) => item.id !== mutationId),
+        });
+        return;
+      }
 
-        try {
-          if (mutation.type === "create_plan" && plan) {
-            const serverPlan = await createPlanApi({
-              clientRef: plan.clientRef,
-              name: plan.name,
-              year: plan.year,
-              sem: plan.sem,
-              payload: plan.payload,
-            });
-            current = {
-              ...current,
-              plans: {
-                ...current.plans,
-                [plan.clientRef]: {
-                  ...plan,
+      const base = fresh.plans[clientRef] ?? snapshot;
+      updateStore({
+        ...fresh,
+        plans: base
+          ? {
+              ...fresh.plans,
+              [clientRef]: { ...base, ...patch },
+            }
+          : fresh.plans,
+        outbox: fresh.outbox.filter((item) => item.id !== mutationId),
+      });
+    };
+
+    void (async () => {
+      try {
+        while (storeRef.current.outbox.length > 0) {
+          if (!stillOwned()) break;
+
+          const mutation = storeRef.current.outbox[0];
+          const plan = storeRef.current.plans[mutation.clientRef];
+
+          try {
+            if (mutation.type === "create_plan" && plan) {
+              const serverPlan = await createPlanApi({
+                clientRef: plan.clientRef,
+                name: plan.name,
+                year: plan.year,
+                sem: plan.sem,
+                payload: plan.payload,
+              });
+              if (!stillOwned()) break;
+              applyMutation(
+                plan.clientRef,
+                mutation.id,
+                {
                   serverId: serverPlan.id,
                   revision: serverPlan.revision,
                   updatedAt: serverPlan.updated_at,
                   syncState: "idle",
                 },
-              },
-              outbox: current.outbox.filter((item) => item.id !== mutation.id),
-            };
-          } else if (mutation.type === "update_plan" && plan?.serverId) {
-            const serverPlan = await updatePlanApi(plan.serverId, {
-              baseRevision: mutation.baseRevision,
-              name: mutation.name,
-              payload: mutation.payload,
-            });
-            current = {
-              ...current,
-              plans: {
-                ...current.plans,
-                [plan.clientRef]: {
-                  ...plan,
+                plan,
+              );
+            } else if (mutation.type === "update_plan" && plan?.serverId) {
+              const serverPlan = await updatePlanApi(plan.serverId, {
+                baseRevision: mutation.baseRevision,
+                name: mutation.name,
+                payload: mutation.payload,
+              });
+              if (!stillOwned()) break;
+              applyMutation(
+                plan.clientRef,
+                mutation.id,
+                {
                   name: serverPlan.name,
                   payload: serverPlan.payload,
                   revision: serverPlan.revision,
                   updatedAt: serverPlan.updated_at,
                   syncState: "idle",
                 },
-              },
-              outbox: current.outbox.filter((item) => item.id !== mutation.id),
-            };
-          } else if (mutation.type === "delete_plan" && plan?.serverId) {
-            await deletePlanApi(plan.serverId);
-            current = removePlanLocal(current, plan.clientRef);
-            current.outbox = current.outbox.filter(
-              (item) => item.id !== mutation.id,
-            );
-          } else {
-            current = {
-              ...current,
-              outbox: current.outbox.filter((item) => item.id !== mutation.id),
-            };
+                plan,
+              );
+            } else if (mutation.type === "delete_plan" && plan?.serverId) {
+              await deletePlanApi(plan.serverId);
+              if (!stillOwned()) break;
+              applyMutation(plan.clientRef, mutation.id, "delete");
+            } else {
+              const fresh = storeRef.current;
+              updateStore({
+                ...fresh,
+                outbox: fresh.outbox.filter((item) => item.id !== mutation.id),
+              });
+            }
+          } catch (error) {
+            const conflict = error instanceof TimetableApiError && error.status === 409;
+            if (stillOwned() && plan) {
+              const fresh = storeRef.current;
+              const base = fresh.plans[plan.clientRef] ?? plan;
+              updateStore({
+                ...fresh,
+                plans: {
+                  ...fresh.plans,
+                  [plan.clientRef]: {
+                    ...base,
+                    syncState: conflict ? ("conflict" as const) : ("error" as const),
+                  },
+                },
+              });
+            }
+            break;
           }
-
-          updateStore(current);
-        } catch (error) {
-          const conflict = error instanceof TimetableApiError && error.status === 409;
-          const failedPlan = plan
-            ? {
-                ...plan,
-                syncState: conflict ? ("conflict" as const) : ("error" as const),
-              }
-            : undefined;
-
-          updateStore({
-            ...current,
-            plans: failedPlan
-              ? { ...current.plans, [plan!.clientRef]: failedPlan }
-              : current.plans,
-          });
-          break;
         }
+      } finally {
+        if (flushPromiseRef.current === run) flushPromiseRef.current = null;
+        resolveRun();
       }
-    } finally {
-      flushingRef.current = false;
-    }
-  }, [updateStore, userId]);
+    })();
+
+    return run;
+  }, [updateStore]);
 
   const scheduleFlush = useCallback(() => {
     if (flushTimer.current) clearTimeout(flushTimer.current);
@@ -259,85 +351,65 @@ export const TimetablePlannerProvider = ({
   );
 
   useEffect(() => {
-    if (!isLoaded || !userId) {
+    flushGenerationRef.current += 1;
+
+    if (!isLoaded) {
       setHydrated(false);
       return;
     }
 
+    if (!userId) {
+      setHydrated(false);
+      const empty = createEmptyStore();
+      storeRef.current = empty;
+      setStore(empty);
+      setLoadedFor(null);
+      setServerLoad("pending");
+      return;
+    }
+
     let cancelled = false;
+    setServerLoad("pending");
+    setLoadedFor(null);
     const local = readStore(userId);
-
-    const migrate = async () => {
-      if (
-        Object.keys(local.plans).length === 0 &&
-        !local.importedLegacyCart &&
-        typeof window !== "undefined"
-      ) {
-        const legacy = window.localStorage.getItem("timetableCart");
-        if (legacy) {
-          try {
-            const migrated = migrateLegacyCart(JSON.parse(legacy), {
-              year: Number(process.env.NEXT_PUBLIC_CURRENT_YEAR ?? 2026),
-              sem: Number(process.env.NEXT_PUBLIC_CURRENT_SEM ?? 1),
-            });
-            if (migrated) {
-              const clientRef = crypto.randomUUID();
-              const year = Number(process.env.NEXT_PUBLIC_CURRENT_YEAR ?? 2026);
-              const sem = Number(process.env.NEXT_PUBLIC_CURRENT_SEM ?? 1);
-              const migratedPlan: LocalPlan = {
-                clientRef,
-                name: "我的课表",
-                year,
-                sem,
-                payload: migrated,
-                revision: 0,
-                syncState: "idle",
-              };
-              const next = upsertPlanLocal(
-                { ...local, importedLegacyCart: true },
-                migratedPlan,
-              );
-              const queued = queueMutation(next, {
-                type: "create_plan",
-                clientRef,
-                baseRevision: 0,
-              });
-              window.localStorage.removeItem("timetableCart");
-              if (!cancelled) updateStore(queued);
-              return;
-            }
-          } catch {
-            window.localStorage.removeItem("timetableCart");
-          }
-        }
-      }
-      if (!cancelled) updateStore(local);
-    };
-
-    void migrate();
+    const initial = local.currentTerm
+      ? takeLegacyCart(local, local.currentTerm) ?? local
+      : local;
+    updateStore(initial);
+    setLoadedFor(userId);
     setHydrated(true);
 
     const loadServer = async () => {
       try {
-        const year = Number(process.env.NEXT_PUBLIC_CURRENT_YEAR ?? 2026);
-        const serverPlans = await listPlans({ year });
+        const { plans: serverPlans, currentTerm } = await listPlans();
         if (cancelled) return;
-        let next = storeRef.current;
+        let next: TimetableStore = { ...storeRef.current, currentTerm };
         for (const serverPlan of serverPlans) {
           const pending = next.outbox.some(
             (mutation) => mutation.clientRef === serverPlan.client_ref,
           );
           if (!pending) next = upsertPlanLocal(next, serverToLocal(serverPlan), false);
         }
+        next = takeLegacyCart(next, currentTerm) ?? next;
         updateStore(next);
+        setServerLoad("ok");
       } catch {
-        // Local cache remains usable when the server is unavailable.
+        if (!cancelled) setServerLoad("failed");
       }
     };
 
-    if (typeof navigator === "undefined" || navigator.onLine) void loadServer();
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setServerLoad("failed");
+    } else {
+      void loadServer();
+    }
 
-    const onOnline = () => void flushOutbox();
+    const onOnline = () => {
+      void (async () => {
+        await flushOutbox();
+        if (!storeRef.current.currentTerm) await loadServer();
+      })();
+    };
     window.addEventListener("online", onOnline);
     return () => {
       cancelled = true;
@@ -374,8 +446,21 @@ export const TimetablePlannerProvider = ({
     [queuePlanSync, updateStore],
   );
 
+  const setPlanSections = useCallback(
+    (clientRef: string, sections: PlanSection[]) => {
+      const result = applySetSections(storeRef.current, clientRef, sections);
+      if (result.error) return { ok: false as const, error: result.error };
+      updateStore(result.store);
+      queuePlanSync(clientRef);
+      return { ok: true as const };
+    },
+    [queuePlanSync, updateStore],
+  );
+
   const createPlan = useCallback(
-    (name: string, term: { year: number; sem: number }) => {
+    (name: string): LocalPlan | null => {
+      const term = storeRef.current.currentTerm;
+      if (!term) return null;
       const clientRef = crypto.randomUUID();
       const plan: LocalPlan = {
         clientRef,
@@ -448,7 +533,7 @@ export const TimetablePlannerProvider = ({
       if (!plan?.serverId) return;
 
       if (strategy === "useServer") {
-        const plans = await listPlans({ year: plan.year, sem: plan.sem });
+        const plans = (await listPlans({ year: plan.year, sem: plan.sem })).plans;
         const serverPlan = plans.find((item) => item.id === plan.serverId);
         if (serverPlan) {
           const withoutPending = {
@@ -462,7 +547,7 @@ export const TimetablePlannerProvider = ({
         return;
       }
 
-      const latest = await listPlans({ year: plan.year, sem: plan.sem });
+      const latest = (await listPlans({ year: plan.year, sem: plan.sem })).plans;
       const serverPlan = latest.find((item) => item.id === plan.serverId);
       if (!serverPlan) return;
       const next = {
@@ -478,14 +563,27 @@ export const TimetablePlannerProvider = ({
     [queuePlanSync, updateStore],
   );
 
+  const currentTerm = store.currentTerm ?? null;
+
   const activePlan = useMemo(() => {
-    const term = `${Number(process.env.NEXT_PUBLIC_CURRENT_YEAR ?? 2026)}:${Number(
-      process.env.NEXT_PUBLIC_CURRENT_SEM ?? 1,
-    )}`;
-    const activeRef =
-      store.activePlanByTerm[term] ?? Object.values(store.plans)[0]?.clientRef;
-    return activeRef ? store.plans[activeRef] : undefined;
-  }, [store]);
+    if (!currentTerm) return undefined;
+    const activeRef = store.activePlanByTerm[termKey(currentTerm.year, currentTerm.sem)];
+    const pointed = activeRef ? store.plans[activeRef] : undefined;
+    if (pointed && pointed.year === currentTerm.year && pointed.sem === currentTerm.sem) {
+      return pointed;
+    }
+    return Object.values(store.plans).find(
+      (plan) => plan.year === currentTerm.year && plan.sem === currentTerm.sem,
+    );
+  }, [currentTerm, store]);
+
+  const loadState = useMemo((): PlannerLoadState => {
+    if (!isLoaded) return "loading";
+    if (!userId) return "signed_out";
+    if (loadedFor !== userId) return "loading";
+    if (!currentTerm && serverLoad === "pending") return "loading";
+    return "ready";
+  }, [currentTerm, isLoaded, loadedFor, serverLoad, userId]);
 
   const syncState = useMemo(() => {
     if (!hydrated) return "idle" as const;
@@ -503,10 +601,14 @@ export const TimetablePlannerProvider = ({
     () => ({
       store,
       activePlan,
+      loadState,
+      serverLoad,
+      currentTerm,
       syncState,
       addSection,
       replaceSection,
       removeSection,
+      setPlanSections,
       createPlan,
       renamePlan,
       deletePlan,
@@ -518,10 +620,14 @@ export const TimetablePlannerProvider = ({
       addSection,
       createPlan,
       deletePlan,
+      loadState,
       removeSection,
+      setPlanSections,
       renamePlan,
       replaceSection,
       resolveConflict,
+      serverLoad,
+      currentTerm,
       setActivePlan,
       store,
       syncState,

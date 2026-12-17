@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from "react";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { flushSync } from "react-dom";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -62,20 +62,28 @@ vi.mock("@copilotkit/react-core/v2", () => ({
     }, []);
     return <>{children}</>;
   },
+  useAgent: () => ({ agent: { messages: [] } }),
   useAgentContext: agentContextSpy,
   useFrontendTool: (definition: unknown, deps: unknown) => {
     frontendToolSpy(definition, deps);
   },
   useConfigureSuggestions: () => {},
+  useRenderTool: vi.fn(),
 }));
 vi.mock("@/lib/timetable/catalog-client", () => ({
   getSections: vi.fn(),
   getCourseDetail: (...args: unknown[]) => getCourseDetailMock(...args),
   getInstructorCourses: (...args: unknown[]) => getInstructorCoursesMock(...args),
 }));
-vi.mock("@/components/timetable/planner-provider", () => ({
-  useTimetablePlanner: () => ({ activePlan: undefined }),
-}));
+vi.mock("@/components/timetable/planner-provider", async () => {
+  const { plannerState } = await import("@/tests/helpers/planner-state");
+  return {
+    useTimetablePlanner: () => ({
+      ...plannerState(undefined),
+      currentTerm: { year: 2026, sem: 1 },
+    }),
+  };
+});
 vi.mock("@/components/assistant/assistant-chat", () => ({
   default: (props: { notice: string | null; onClose: () => void }) => (
     <div data-testid="assistant-chat">
@@ -160,6 +168,8 @@ const lastPageContext = () => {
 async function openPanel() {
   act(() => openAssistant());
   expect(await screen.findByTestId("assistant-chat")).toBeTruthy();
+  // The chat can reach the DOM before the provider's passive effect runs.
+  await waitFor(() => expect(providerLife.live).toBe(1));
 }
 
 beforeEach(() => {

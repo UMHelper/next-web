@@ -15,13 +15,9 @@ import {
 } from "@/lib/timetable/catalog-client";
 import { useCatalogSearch } from "@/lib/timetable/use-catalog-search";
 import { normalizePlanSection, type PlanSection } from "@/lib/timetable/schema";
+import { PLANNER_TERM_UNAVAILABLE } from "@/lib/timetable/store";
 
 type Mode = "course" | "instructor";
-
-const currentTerm = () => ({
-  year: Number(process.env.NEXT_PUBLIC_CURRENT_YEAR ?? 2026),
-  sem: Number(process.env.NEXT_PUBLIC_CURRENT_SEM ?? 1),
-});
 
 export default function PlannerSidebar() {
   const [mode, setMode] = useState<Mode>("course");
@@ -64,7 +60,11 @@ export default function PlannerSidebar() {
       credits: Number(course?.credits ?? 0) || undefined,
       schedules: entry.schedules,
     });
-    const plan = activePlan ?? createPlan("我的课表", currentTerm());
+    const plan = activePlan ?? createPlan("我的课表");
+    if (!plan) {
+      toast.error(PLANNER_TERM_UNAVAILABLE);
+      return;
+    }
     const existing = plan.payload.sections.find((item) => item.key === section.key);
     if (existing) {
       toast.info("This section is already in your timetable.");

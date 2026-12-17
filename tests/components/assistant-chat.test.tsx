@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 
@@ -28,6 +28,16 @@ vi.mock("next/link", () => ({
 
 vi.mock("@copilotkit/react-core/v2", () => ({
   isAbortError: (error: unknown) => error instanceof Error && /abort/i.test(error.message),
+  useRenderToolCall: () =>
+    ({
+      toolCall,
+      toolMessage,
+    }: {
+      toolCall: { id: string };
+      toolMessage?: { content?: string };
+    }) => (
+      <div data-testid={`rich-${toolCall.id}`}>{toolMessage?.content ?? "loading"}</div>
+    ),
 }));
 
 vi.mock("@copilotkit/react-core/v2/headless", () => ({
@@ -39,6 +49,8 @@ vi.mock("@copilotkit/react-core/v2/headless", () => ({
 }));
 
 import AssistantChat from "@/components/assistant/assistant-chat";
+import { PastedImportProvider } from "@/components/assistant/pasted-import-store";
+import { SIWEB_TIMETABLE_SAMPLE } from "@/tests/fixtures/siweb-timetable";
 
 function renderChat(overrides: { notice?: string | null; onClose?: () => void } = {}) {
   const onClose = overrides.onClose ?? vi.fn();
@@ -57,6 +69,12 @@ function send(text: string) {
   const textarea = screen.getByLabelText("Ask about courses");
   fireEvent.change(textarea, { target: { value: text } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
+}
+
+function expandToolTraces() {
+  for (const button of screen.queryAllByRole("button", { name: /^Show \d+ tool steps?$/ })) {
+    fireEvent.click(button);
+  }
 }
 
 beforeEach(() => {
@@ -198,5 +216,100 @@ describe("AssistantChat", () => {
     expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true);
     await act(async () => {});
     expect(mocks.agent.addMessage).not.toHaveBeenCalled();
+  });
+
+  it("renders search_catalog through useRenderToolCall", () => {
+    const catalogBody =
+      '{"type":"course","page":1,"hasMore":false,"totalCount":0,"results":[]}';
+    mocks.agent.messages = [
+      { id: "u1", role: "user", content: "Find ACCT courses" },
+      {
+        id: "a1",
+        role: "assistant",
+        content: "",
+        toolCalls: [
+          {
+            id: "call-sc",
+            type: "function",
+            function: { name: "search_catalog", arguments: '{"query":"ACCT"}' },
+          },
+          {
+            id: "p1",
+            type: "function",
+            function: {
+              name: "present_response",
+              arguments: JSON.stringify({ catalog: { mode: "browse", resultSetId: "call-sc" } }),
+            },
+          },
+        ],
+      },
+      { id: "t1", role: "tool", toolCallId: "call-sc", content: catalogBody },
+      { id: "a2", role: "assistant", content: "Here are matches." },
+    ];
+    renderChat();
+    expandToolTraces();
+
+    expect(screen.getByTestId("rich-call-sc").textContent).toBe(catalogBody);
+    expect(screen.getAllByText("Searched courses")).toHaveLength(1);
+  });
+});
+
+describe("AssistantChat pasted timetable", () => {
+  const renderWithImport = () =>
+    render(
+      <PastedImportProvider>
+        <AssistantChat onClose={vi.fn()} notice={null} onClearNotice={vi.fn()} />
+      </PastedImportProvider>,
+    );
+  const textarea = () => screen.getByLabelText("Ask about courses") as HTMLTextAreaElement;
+  const paste = (text: string) => {
+    const event = createEvent.paste(textarea(), { clipboardData: { getData: () => text } });
+    fireEvent(textarea(), event);
+    return event;
+  };
+
+  it("turns a pasted timetable into a chip and never sends the raw text", async () => {
+    renderWithImport();
+    const event = paste(SIWEB_TIMETABLE_SAMPLE);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(screen.getByText("Timetable detected: 3 sections")).toBeTruthy();
+    expect(textarea().value).toBe("");
+
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(mocks.runAgent).toHaveBeenCalled());
+    const sent = JSON.stringify(mocks.agent.addMessage.mock.calls);
+    expect(sent).toContain("Import my timetable from SI WEB.");
+    for (const leaked of ["LEONG KIT YEE", "DC123456", "dc123456", "CISC3001", "Software Engineering"]) {
+      expect(sent).not.toContain(leaked);
+    }
+    expect(screen.queryByText(/Timetable detected/)).toBeNull();
+  });
+
+  it("sends typed text with the pasted timetable", async () => {
+    renderWithImport();
+    paste(SIWEB_TIMETABLE_SAMPLE);
+    fireEvent.change(textarea(), { target: { value: "Merge this into my plan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() =>
+      expect(mocks.agent.addMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ role: "user", content: "Merge this into my plan" }),
+      ),
+    );
+  });
+
+  it("leaves ordinary pastes alone", () => {
+    renderWithImport();
+    const event = paste("Is CISC3001 (001) hard?");
+    expect(event.defaultPrevented).toBe(false);
+    expect(screen.queryByText(/Timetable detected/)).toBeNull();
+  });
+
+  it("removes the chip", () => {
+    renderWithImport();
+    paste(SIWEB_TIMETABLE_SAMPLE);
+    fireEvent.click(screen.getByRole("button", { name: "Remove pasted timetable" }));
+    expect(screen.queryByText(/Timetable detected/)).toBeNull();
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

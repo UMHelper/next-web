@@ -1,3 +1,4 @@
+import type { ImportPair, ImportResolution } from "@/lib/timetable/import";
 import type { TimetablePlanPayload } from "@/lib/timetable/schema";
 
 export type ServerPlan = {
@@ -50,16 +51,18 @@ const request = async <T>(url: string, init?: RequestInit): Promise<T> => {
   return body as T;
 };
 
-export const listPlans = async (params: {
-  year: number;
-  sem?: number;
-}): Promise<ServerPlan[]> => {
-  const search = new URLSearchParams({ year: String(params.year) });
-  if (params.sem !== undefined) search.set("sem", String(params.sem));
-  const body = await request<{ plans: ServerPlan[] }>(
-    `/api/timetable/plans?${search.toString()}`,
-  );
-  return body.plans;
+export type PlanTerm = { year: number; sem: number };
+
+export type PlanList = { plans: ServerPlan[]; currentTerm: PlanTerm };
+
+export const listPlans = async (params?: { year: number; sem?: number }): Promise<PlanList> => {
+  const search = new URLSearchParams();
+  if (params) {
+    search.set("year", String(params.year));
+    if (params.sem !== undefined) search.set("sem", String(params.sem));
+  }
+  const query = search.toString();
+  return request<PlanList>(`/api/timetable/plans${query ? `?${query}` : ""}`);
 };
 
 export const createPlan = async (body: {
@@ -99,3 +102,9 @@ export const deletePlan = async (id: number): Promise<void> => {
     method: "DELETE",
   });
 };
+
+export const resolveImport = (pairs: ImportPair[]): Promise<ImportResolution> =>
+  request<ImportResolution>("/api/timetable/import", {
+    method: "POST",
+    body: JSON.stringify({ pairs }),
+  });

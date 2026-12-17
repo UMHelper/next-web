@@ -1,15 +1,28 @@
 "use client";
 
-import { isAbortError } from "@copilotkit/react-core/v2";
+import {
+  isAbortError,
+  useRenderToolCall,
+  type ToolCall,
+  type ToolMessage,
+} from "@copilotkit/react-core/v2";
 import {
   useAgent,
   useCopilotKit,
   useSuggestions,
 } from "@copilotkit/react-core/v2/headless";
-import { useCallback, useEffect, useMemo, useRef, useState, type RefCallback } from "react";
+import { ClipboardPaste, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type RefCallback } from "react";
 
 import { describeAssistantError } from "@/lib/assistant/error-message";
 import { PANEL_WIDTH_DEFAULT } from "@/lib/assistant/panel-width";
+import { FILTER_CATALOG_RESULTS_TOOL_NAME } from "@/lib/assistant/catalog-tool-names";
+import { detectPastedTimetable } from "@/lib/assistant/pasted-import";
+import { RICH_TOOL_NAMES } from "@/lib/assistant/rich-tools";
+
+import { useCatalogFilterStore } from "./catalog-filter-store";
+import { usePastedImport } from "./pasted-import-store";
+import { CatalogFilterToolResult } from "./use-catalog-results-tool";
 import { AssistantChatView, type ChatSuggestion } from "./assistant-chat-view";
 import { PANEL_WIDTH_VAR } from "./resize-handle";
 
@@ -19,6 +32,8 @@ function newMessageId() {
   }
   return `msg-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
+
+const IMPORT_MESSAGE = "Import my timetable from SI WEB.";
 
 export default function AssistantChat({
   onClose,
@@ -41,7 +56,32 @@ export default function AssistantChat({
 }) {
   const { agent, isReady } = useAgent();
   const { copilotkit } = useCopilotKit();
+  const catalogFilterStore = useCatalogFilterStore();
   const { suggestions } = useSuggestions();
+  const renderToolCall = useRenderToolCall();
+  const pastedImport = usePastedImport();
+  const importAttached = pastedImport?.attached ?? false;
+
+  const toolRenderer = useMemo(
+    () => ({
+      names: RICH_TOOL_NAMES,
+      render: (call: ToolCall, result: ToolMessage | undefined) => {
+        if (call.function.name === FILTER_CATALOG_RESULTS_TOOL_NAME) {
+          const raw = result?.content;
+          const resultText =
+            typeof raw === "string" ? raw : raw !== undefined ? JSON.stringify(raw) : undefined;
+          return (
+            <CatalogFilterToolResult
+              status={resultText ? "complete" : "executing"}
+              result={resultText}
+            />
+          );
+        }
+        return renderToolCall({ toolCall: call, toolMessage: result });
+      },
+    }),
+    [renderToolCall],
+  );
 
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -59,11 +99,12 @@ export default function AssistantChat({
 
   const send = useCallback(
     async (raw: string) => {
-      const text = raw.trim();
+      const text = raw.trim() || (importAttached ? IMPORT_MESSAGE : "");
       if (!text || !isReady || agent.isRunning) return;
       setError(null);
       onClearNotice();
       setDraft("");
+      if (importAttached) pastedImport?.markSent();
       agent.addMessage({ id: newMessageId(), role: "user", content: text });
       try {
         await copilotkit.runAgent({ agent });
@@ -73,7 +114,18 @@ export default function AssistantChat({
         setError(describeAssistantError(message));
       }
     },
-    [agent, copilotkit, isReady, onClearNotice],
+    [agent, copilotkit, importAttached, isReady, onClearNotice, pastedImport],
+  );
+
+  const onComposerPaste = useCallback(
+    (event: ClipboardEvent<HTMLTextAreaElement>) => {
+      if (!pastedImport) return;
+      const pairs = detectPastedTimetable(event.clipboardData.getData("text/plain"));
+      if (!pairs) return;
+      event.preventDefault();
+      pastedImport.attach(pairs);
+    },
+    [pastedImport],
   );
 
   const stop = useCallback(() => {
@@ -83,10 +135,12 @@ export default function AssistantChat({
   const startNewChat = useCallback(() => {
     if (agent.isRunning) copilotkit.stopAgent({ agent });
     agent.setMessages([]);
+    catalogFilterStore?.reset();
+    pastedImport?.clear();
     setDraft("");
     setError(null);
     onClearNotice();
-  }, [agent, copilotkit, onClearNotice]);
+  }, [agent, catalogFilterStore, copilotkit, onClearNotice, pastedImport]);
 
   const clearAlert = () => {
     setError(null);
@@ -143,6 +197,26 @@ export default function AssistantChat({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
 
+  const composer = {
+    onPaste: onComposerPaste,
+    allowEmptySubmit: importAttached,
+    attachment:
+      importAttached && pastedImport ? (
+        <div className="mb-2 flex items-center gap-2 rounded-md border border-border bg-surface-subtle px-2 py-1 text-xs">
+          <ClipboardPaste className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="min-w-0 flex-1">Timetable detected: {pastedImport.pairs.length} sections</span>
+          <button
+            type="button"
+            aria-label="Remove pasted timetable"
+            onClick={pastedImport.clear}
+            className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <X className="h-3 w-3" aria-hidden />
+          </button>
+        </div>
+      ) : null,
+  };
+
   return (
     <AssistantChatView
       panelRef={panelRef}
@@ -159,6 +233,8 @@ export default function AssistantChat({
       onNewChat={startNewChat}
       onClose={onClose}
       onClearAlert={clearAlert}
+      toolRenderer={toolRenderer}
+      composer={composer}
     />
   );
 }
