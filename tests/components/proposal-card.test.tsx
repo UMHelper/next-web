@@ -87,11 +87,13 @@ describe("ProposalCard", () => {
     expect(screen.getByText("Adding (1)")).toBeTruthy();
     expect(screen.getByText("MATH1010-001")).toBeTruthy();
     expect(screen.getByText("Clashes (1)")).toBeTruthy();
-    expect(status()).toBe("Nothing changes until you approve.");
+    expect(status()).toContain("Nothing changes until you approve.");
+    expect(status()).toContain("在你批准之前，不會有任何變更。");
 
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Approve/ }));
     expect(value.setPlanSections).toHaveBeenCalledWith("plan-1", [A, D]);
-    expect(status()).toBe("Saved to 我的课表.");
+    expect(status()).toContain("Saved to 我的课表.");
+    expect(status()).toContain("已儲存到 我的课表。");
   });
 
   it("lets the student choose how an import applies", () => {
@@ -99,10 +101,10 @@ describe("ProposalCard", () => {
     const imported = [section("CISC3001", "001", "MON", "09:00-10:15", "LEE"), C];
     render(<ProposalCard proposal={importOf([A, B], imported)} />);
 
-    expect(screen.getByRole("radio", { name: "Replace plan" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("radio", { name: /^Replace plan/ }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByText("Leaving (1)")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("radio", { name: "Merge" }));
+    fireEvent.click(screen.getByRole("radio", { name: /^Merge/ }));
     expect(screen.queryByText(/^Leaving/)).toBeNull();
     expect(screen.getByText("Unchanged: CISC3001-001, ECON1001-003")).toBeTruthy();
   });
@@ -111,8 +113,8 @@ describe("ProposalCard", () => {
     const value = planner({ activePlan: plan([A, B]) });
     render(<ProposalCard proposal={importOf([A, B], [A, C])} />);
 
-    fireEvent.click(screen.getByRole("radio", { name: "New plan" }));
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("radio", { name: /^New plan/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Approve/ }));
     expect(value.createPlan).toHaveBeenCalledWith("我的课表 (SI WEB)");
     expect(value.setPlanSections).toHaveBeenCalledWith("plan-2", [A, C]);
   });
@@ -122,7 +124,7 @@ describe("ProposalCard", () => {
     render(<ProposalCard proposal={importOf([], [C])} />);
 
     expect(screen.queryByRole("radiogroup")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Approve/ }));
     expect(value.createPlan).toHaveBeenCalledWith("我的课表");
     expect(value.setPlanSections).toHaveBeenCalledWith("plan-2", [C]);
   });
@@ -131,7 +133,7 @@ describe("ProposalCard", () => {
     const value = planner({ activePlan: undefined, createPlan: vi.fn(() => null) });
     render(<ProposalCard proposal={importOf([], [C])} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Approve/ }));
     expect(toastErrorMock).toHaveBeenCalledWith(PLANNER_TERM_UNAVAILABLE);
     expect(value.setPlanSections).not.toHaveBeenCalled();
   });
@@ -139,15 +141,17 @@ describe("ProposalCard", () => {
   it("marks a proposal built on an older plan as stale", () => {
     planner({ activePlan: plan([A, B]) });
     render(<ProposalCard proposal={edit([A], [{ type: "add", section: D }])} />);
-    expect(status()).toBe("Your plan changed. Ask again.");
-    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(status()).toContain("Your plan changed. Ask again.");
+    expect(status()).toContain("你的課表已變更，請再問一次。");
+    expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
   });
 
   it("says when the plan already matches", () => {
     planner();
     render(<ProposalCard proposal={edit([A], [{ type: "add", section: A }])} />);
-    expect(status()).toBe("Your timetable already matches this.");
-    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(status()).toContain("Your timetable already matches this.");
+    expect(status()).toContain("你的課表已經跟這份一樣。");
+    expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
   });
 
   it("refuses a result over the plan limit", () => {
@@ -157,23 +161,24 @@ describe("ProposalCard", () => {
     );
     render(<ProposalCard proposal={importOf([], many)} />);
     expect(screen.getByText(/a plan holds at most 30/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
   });
 
   it("rejects without writing", () => {
     const value = planner();
     render(<ProposalCard proposal={edit([A], [{ type: "add", section: D }])} />);
-    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
-    expect(status()).toBe("Not applied.");
+    fireEvent.click(screen.getByRole("button", { name: /^Reject/ }));
+    expect(status()).toContain("Not applied.");
+    expect(status()).toContain("未套用。");
     expect(value.setPlanSections).not.toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
   });
 
   it("follows the save through the planner's sync state", () => {
     planner();
     const proposal = edit([A], [{ type: "add", section: D }]);
     const { rerender } = render(<ProposalCard proposal={proposal} />);
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Approve/ }));
 
     planner({
       store: {
@@ -185,7 +190,8 @@ describe("ProposalCard", () => {
       },
     });
     rerender(<ProposalCard proposal={proposal} />);
-    expect(status()).toBe("Saving…");
+    expect(status()).toContain("Saving…");
+    expect(status()).toContain("儲存中…");
 
     const conflicted = planner({
       store: {
@@ -194,8 +200,9 @@ describe("ProposalCard", () => {
       },
     });
     rerender(<ProposalCard proposal={proposal} />);
-    expect(status()).toBe("This plan was changed somewhere else. Choose which version to keep.");
-    fireEvent.click(screen.getByRole("button", { name: "Keep this version" }));
+    expect(status()).toContain("This plan was changed somewhere else. Choose which version to keep.");
+    expect(status()).toContain("這份課表在別的地方被改過。請選擇要保留哪個版本。");
+    fireEvent.click(screen.getByRole("button", { name: /^Keep this version/ }));
     expect(conflicted.resolveConflict).toHaveBeenCalledWith("plan-1", "keepLocal");
   });
 
@@ -203,7 +210,7 @@ describe("ProposalCard", () => {
     planner();
     const proposal = edit([A], [{ type: "add", section: D }]);
     const { rerender } = render(<ProposalCard proposal={proposal} />);
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Approve/ }));
 
     const conflicted = planner({
       store: {
@@ -213,17 +220,18 @@ describe("ProposalCard", () => {
     });
     rerender(<ProposalCard proposal={proposal} />);
 
-    await fireEvent.click(screen.getByRole("button", { name: "Use the other version" }));
+    await fireEvent.click(screen.getByRole("button", { name: /^Use the other version/ }));
     expect(conflicted.resolveConflict).toHaveBeenCalledWith("plan-1", "useServer");
 
     rerender(<ProposalCard proposal={proposal} />);
 
-    expect(status()).toBe("This plan was changed somewhere else. Choose which version to keep.");
+    expect(status()).toContain("This plan was changed somewhere else. Choose which version to keep.");
+    expect(status()).toContain("這份課表在別的地方被改過。請選擇要保留哪個版本。");
     expect(screen.getByText("Adding (1)")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Keep this version" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Use the other version" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Keep this version/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Use the other version/ })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Keep this version" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Keep this version/ }));
     expect(conflicted.resolveConflict).toHaveBeenCalledWith("plan-1", "keepLocal");
 
     planner({
@@ -249,7 +257,7 @@ describe("ProposalCard", () => {
     planner();
     const proposal = edit([A], [{ type: "add", section: D }]);
     const { rerender } = render(<ProposalCard proposal={proposal} />);
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Approve/ }));
 
     const conflicted = planner({
       resolveConflict,
@@ -260,11 +268,11 @@ describe("ProposalCard", () => {
     });
     rerender(<ProposalCard proposal={proposal} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Use the other version" }));
-    expect(screen.getByRole("button", { name: "Keep this version" })).toHaveProperty("disabled", true);
-    expect(screen.getByRole("button", { name: "Use the other version" })).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: /^Use the other version/ }));
+    expect(screen.getByRole("button", { name: /^Keep this version/ })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: /^Use the other version/ })).toHaveProperty("disabled", true);
 
-    fireEvent.click(screen.getByRole("button", { name: "Keep this version" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Keep this version/ }));
     expect(resolveConflict).toHaveBeenCalledTimes(1);
     expect(resolveConflict).toHaveBeenCalledWith("plan-1", "useServer");
 
@@ -279,7 +287,8 @@ describe("ProposalCard", () => {
     });
     rerender(<ProposalCard proposal={proposal} />);
 
-    expect(status()).toBe("Not applied. You kept the other version.");
+    expect(status()).toContain("Not applied. You kept the other version.");
+    expect(status()).toContain("未套用。你保留了另一個版本。");
     expect(conflicted.resolveConflict).not.toHaveBeenCalledWith("plan-1", "keepLocal");
   });
 
@@ -287,7 +296,7 @@ describe("ProposalCard", () => {
     planner();
     const proposal = edit([A], [{ type: "add", section: D }]);
     const { rerender } = render(<ProposalCard proposal={proposal} />);
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Approve/ }));
 
     const conflicted = planner({
       store: {
@@ -297,7 +306,7 @@ describe("ProposalCard", () => {
     });
     rerender(<ProposalCard proposal={proposal} />);
 
-    await fireEvent.click(screen.getByRole("button", { name: "Use the other version" }));
+    await fireEvent.click(screen.getByRole("button", { name: /^Use the other version/ }));
     expect(conflicted.resolveConflict).toHaveBeenCalledWith("plan-1", "useServer");
 
     planner({
@@ -308,7 +317,8 @@ describe("ProposalCard", () => {
     });
     rerender(<ProposalCard proposal={proposal} />);
 
-    expect(status()).toBe("Not applied. You kept the other version.");
+    expect(status()).toContain("Not applied. You kept the other version.");
+    expect(status()).toContain("未套用。你保留了另一個版本。");
     expect(screen.queryByText(/^Saved to/)).toBeNull();
     expect(screen.queryByText(/^Adding/)).toBeNull();
   });
@@ -316,8 +326,9 @@ describe("ProposalCard", () => {
   it("waits for the planner before offering approval", () => {
     planner({ loadState: "loading" });
     render(<ProposalCard proposal={edit([A], [{ type: "add", section: D }])} />);
-    expect(status()).toBe("Loading your timetable…");
-    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(status()).toContain("Loading your timetable…");
+    expect(status()).toContain("正在載入你的課表…");
+    expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
   });
 
   it("never offers to empty the plan when nothing could be imported", () => {
@@ -327,9 +338,10 @@ describe("ProposalCard", () => {
         proposal={{ ...importOf([A, B], []), unresolved: [{ label: "ECON1001-003", reason: "not_offered" }] }}
       />,
     );
-    expect(status()).toBe("None of these sections are offered this term.");
+    expect(status()).toContain("None of these sections are offered this term.");
+    expect(status()).toContain("這些班別本學期都沒有開課。");
     expect(screen.queryByRole("radiogroup")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
     expect(screen.queryByText(/^Leaving/)).toBeNull();
     expect(value.setPlanSections).not.toHaveBeenCalled();
   });
@@ -357,7 +369,7 @@ describe("ProposalCard", () => {
     expect(screen.queryByText(/^Adding/)).toBeNull();
     expect(screen.queryByText(/^Unchanged/)).toBeNull();
     expect(screen.getByText("Leaving (1)")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Approve/ }));
     expect(value.setPlanSections).toHaveBeenCalledWith("plan-1", [A]);
   });
 });

@@ -3,6 +3,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { ClipboardPaste } from "lucide-react";
 
+import { Bilingual, type Copy } from "@/components/bilingual";
 import { useTimetablePlanner } from "@/components/timetable/planner-provider";
 import ProposalCard from "@/components/timetable/proposal-card";
 import { Button } from "@/components/ui/button";
@@ -20,19 +21,6 @@ import { resolveImport, TimetableApiError } from "@/lib/timetable/client";
 import { extractImportPairs, extractImportTerm } from "@/lib/timetable/import";
 import { importProposal, planVersion, type TimetableProposal } from "@/lib/timetable/proposal";
 import { TIMETABLE_LIMITS } from "@/lib/timetable/schema";
-
-type Copy = { en: string; zh: string };
-
-function Bilingual({ copy }: { copy: Copy }) {
-  return (
-    <>
-      <span className="block">{copy.en}</span>
-      <span lang="zh-Hant" className="block">
-        {copy.zh}
-      </span>
-    </>
-  );
-}
 
 const detectionMessage = (
   text: string,

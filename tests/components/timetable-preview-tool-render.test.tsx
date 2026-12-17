@@ -82,11 +82,11 @@ describe("TimetablePreviewToolResult", () => {
 
     expect(screen.getByRole("region", { name: "Saved timetable preview" })).toBeTruthy();
     expect(screen.getByText("My plan · 2026/2027 AY Sem 1")).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Tuesday, 2 classes, has a conflict" }).getAttribute("aria-selected")).toBe(
+    expect(screen.getByRole("tab", { name: /Tuesday, 2 classes, has a conflict/ }).getAttribute("aria-selected")).toBe(
       "true",
     );
     expect(screen.getByText("Overlaps ECON1001-001 10:00–10:15")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Open My Timetable" }).getAttribute("href")).toBe("/timetable");
+    expect(screen.getByRole("link", { name: /^Open My Timetable/ }).getAttribute("href")).toBe("/timetable");
     expect(screen.getAllByRole("tab")).toHaveLength(5);
   });
 
@@ -111,14 +111,15 @@ describe("TimetablePreviewToolResult", () => {
     render(<TimetablePreviewToolResult status="complete" result={JSON.stringify(payload)} />);
 
     expect(screen.getByRole("region", { name: "Proposed timetable change" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Proposed change" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /^Proposed change/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: /Monday/ }));
     expect(screen.getByText("Replaces MATH1010-002")).toBeTruthy();
     expect(screen.getByText("Added in preview")).toBeTruthy();
     expect(screen.getByText("Leaving (1)")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toBe("Nothing changes until you approve.");
-    expect(screen.getByRole("button", { name: "Approve" })).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Open My Timetable" })).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("Nothing changes until you approve.");
+    expect(screen.getByRole("status").textContent).toContain("在你批准之前，不會有任何變更。");
+    expect(screen.getByRole("button", { name: /^Approve/ })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /^Open My Timetable/ })).toBeNull();
   });
 
   it("lists a meeting outside the week grid hours", async () => {
@@ -183,7 +184,8 @@ describe("TimetablePreviewToolResult", () => {
   it("shows the unavailable message", async () => {
     const payload = await runPreviewTimetable({ status: "unavailable" }, {}, deps());
     render(<TimetablePreviewToolResult status="complete" result={JSON.stringify(payload)} />);
-    expect(screen.getByRole("alert").textContent).toBe("Couldn't read your timetable.");
+    expect(screen.getByRole("alert").textContent).toContain("Couldn't read your timetable.");
+    expect(screen.getByRole("alert").textContent).toContain("無法讀取你的課表。");
   });
 
   it("shows the term_mismatch message", async () => {
@@ -212,7 +214,8 @@ describe("TimetablePreviewToolResult", () => {
 
   it("shows a failure alert for malformed content", () => {
     render(<TimetablePreviewToolResult status="complete" result="{not json" />);
-    expect(screen.getByRole("alert").textContent).toBe("Couldn't build the timetable preview.");
+    expect(screen.getByRole("alert").textContent).toContain("Couldn't build the timetable preview.");
+    expect(screen.getByRole("alert").textContent).toContain("無法產生課表預覽。");
   });
 
   it.each(["inProgress", "executing"] as const)("shows a status row while building", (status) => {
@@ -257,7 +260,7 @@ describe("TimetablePreviewToolResult", () => {
     render(<TimetablePreviewToolResult status="complete" result={JSON.stringify(result)} />);
 
     const card = screen.getByRole("region", { name: "Import from SI WEB" });
-    expect(within(card).getByRole("radiogroup", { name: "How to import" })).toBeTruthy();
+    expect(within(card).getByRole("radiogroup", { name: /^How to import/ })).toBeTruthy();
     expect(screen.queryByRole("tablist")).toBeNull();
   });
 

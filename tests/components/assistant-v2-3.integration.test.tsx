@@ -825,7 +825,7 @@ describe("assistant V2.3 integration (scripted model)", () => {
       () => expect(screen.getByRole("region", { name: "Saved timetable preview" })).toBeTruthy(),
       { timeout: 10000 },
     );
-    expect(screen.getByRole("tab", { name: "Tuesday, 2 classes, has a conflict" }).getAttribute("aria-selected")).toBe(
+    expect(screen.getByRole("tab", { name: /Tuesday, 2 classes, has a conflict/ }).getAttribute("aria-selected")).toBe(
       "true",
     );
     expect(h.rateLimitCalls).toBe(1);
@@ -839,7 +839,7 @@ describe("assistant V2.3 integration (scripted model)", () => {
       () => expect(screen.getByRole("region", { name: "Proposed timetable change" })).toBeTruthy(),
       { timeout: 10000 },
     );
-    expect(screen.getByRole("heading", { name: "Proposed change" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /^Proposed change/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: /Monday/ }));
     expect(screen.getByText("Replaces MATH1010-002")).toBeTruthy();
     expect(h.rateLimitCalls).toBe(1);
@@ -996,15 +996,17 @@ describe("assistant V2.3 integration (scripted model)", () => {
     const region = await screen.findByRole("region", { name: "Proposed timetable change" }, { timeout: 10000 });
 
     expect(within(region).getByText("Leaving (1)")).toBeTruthy();
-    expect(within(region).getByRole("status").textContent).toBe("Nothing changes until you approve.");
+    expect(within(region).getByRole("status").textContent).toContain("Nothing changes until you approve.");
+    expect(within(region).getByRole("status").textContent).toContain("在你批准之前，不會有任何變更。");
     expect(h.setPlanSections).not.toHaveBeenCalled();
 
-    fireEvent.click(within(region).getByRole("button", { name: "Approve" }));
+    fireEvent.click(within(region).getByRole("button", { name: /^Approve/ }));
     expect(h.setPlanSections).toHaveBeenCalledWith(
       FIXTURE_PLAN.clientRef,
       FIXTURE_PLAN.payload.sections.filter((section) => section.courseCode !== "ECON1001"),
     );
-    expect(within(region).getByRole("status").textContent).toBe(`Saved to ${FIXTURE_PLAN.name}.`);
+    expect(within(region).getByRole("status").textContent).toContain(`Saved to ${FIXTURE_PLAN.name}.`);
+    expect(within(region).getByRole("status").textContent).toContain(`已儲存到 ${FIXTURE_PLAN.name}。`);
     expect(h.mutate).not.toHaveBeenCalled();
   }, 60_000);
 
@@ -1021,7 +1023,7 @@ describe("assistant V2.3 integration (scripted model)", () => {
     await waitForAgentIdle();
 
     const card = await screen.findByRole("region", { name: "Import from SI WEB" }, { timeout: 10000 });
-    expect(within(card).getByRole("radiogroup", { name: "How to import" })).toBeTruthy();
+    expect(within(card).getByRole("radiogroup", { name: /^How to import/ })).toBeTruthy();
     expect(within(card).getByText("CISC3001-001")).toBeTruthy();
 
     const newRuns = runs().slice(beforeRuns);

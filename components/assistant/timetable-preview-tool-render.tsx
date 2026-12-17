@@ -6,6 +6,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { z } from "zod/v4";
 
 import { ToolFailureAlert } from "@/components/assistant/tool-failure-alert";
+import { Bilingual, BilingualInline, type Copy } from "@/components/bilingual";
 import WeekGrid from "@/components/timetable/week-grid";
 import ProposalCard from "@/components/timetable/proposal-card";
 import {
@@ -43,7 +44,31 @@ const TAB_LABELS: Record<Weekday, string> = {
   SUN: "Sun",
 };
 
-const PREVIEW_FAILURE = "Couldn't build the timetable preview.";
+const DAY_ZH: Record<Weekday, string> = {
+  MON: "星期一",
+  TUE: "星期二",
+  WED: "星期三",
+  THU: "星期四",
+  FRI: "星期五",
+  SAT: "星期六",
+  SUN: "星期日",
+};
+
+const TAB_ZH: Record<Weekday, string> = {
+  MON: "一",
+  TUE: "二",
+  WED: "三",
+  THU: "四",
+  FRI: "五",
+  SAT: "六",
+  SUN: "日",
+};
+
+const PREVIEW_FAILURE: Copy = {
+  en: "Couldn't build the timetable preview.",
+  zh: "無法產生課表預覽。",
+};
+const READ_FAILURE: Copy = { en: "Couldn't read your timetable.", zh: "無法讀取你的課表。" };
 
 function formatTimeRange(start: string, end: string) {
   return `${start}–${end}`;
@@ -76,20 +101,27 @@ function overlapLines(meeting: AnalyzedMeeting, conflicts: AnalyzedConflict[]) {
     )
     .map((conflict) => {
       const other = conflict.a === meeting.label ? conflict.b : conflict.a;
-      return `Overlaps ${other} ${formatHyphenRange(conflict.overlap)}`;
+      return {
+        en: `Overlaps ${other} ${formatHyphenRange(conflict.overlap)}`,
+        zh: `與 ${other} 在 ${formatHyphenRange(conflict.overlap)} 重疊`,
+      };
     });
 }
 
 function dayTabName(day: Weekday, classCount: number, hasConflict: boolean) {
   const noun = classCount === 1 ? "class" : "classes";
   const base = `${DAY_NAMES[day]}, ${classCount} ${noun}`;
-  return hasConflict ? `${base}, has a conflict` : base;
+  const en = hasConflict ? `${base}, has a conflict` : base;
+  const zh = hasConflict
+    ? `${DAY_ZH[day]}，${classCount} 堂課，有衝堂`
+    : `${DAY_ZH[day]}，${classCount} 堂課`;
+  return `${en} ${zh}`;
 }
 
 function PreviewLoading() {
   return (
     <div className="text-xs text-muted-foreground" role="status">
-      Building timetable preview…
+      <Bilingual copy={{ en: "Building timetable preview…", zh: "正在產生課表預覽…" }} />
     </div>
   );
 }
@@ -138,7 +170,7 @@ function DayTabs({
   };
 
   return (
-    <div role="tablist" aria-label="Day" className="flex min-w-0 flex-wrap gap-1">
+    <div role="tablist" aria-label="Day 星期" className="flex min-w-0 flex-wrap gap-1">
       {order.map((day) => {
         const summary = days.find((entry) => entry.day === day);
         const classCount = summary?.meetings.length ?? 0;
@@ -161,7 +193,7 @@ function DayTabs({
             className="rounded border border-border px-2 py-1 text-xs data-[selected=true]:border-brand data-[selected=true]:bg-surface-subtle"
             data-selected={isSelected ? "true" : "false"}
           >
-            {TAB_LABELS[day]}
+            {TAB_LABELS[day]} <span lang="zh-Hant">{TAB_ZH[day]}</span>
           </button>
         );
       })}
@@ -183,7 +215,11 @@ function DayAgenda({
   previewByKey: Map<string, PreviewSection>;
 }) {
   if (meetings.length === 0) {
-    return <p className="text-sm text-muted-foreground">No classes</p>;
+    return (
+      <p className="text-sm text-muted-foreground">
+        <Bilingual copy={{ en: "No classes", zh: "沒有課" }} />
+      </p>
+    );
   }
 
   type Row =
@@ -204,12 +240,17 @@ function DayAgenda({
   ].sort((a, b) => a.sortKey.localeCompare(b.sortKey));
 
   return (
-    <ol aria-label={`${DAY_NAMES[day]} classes`} className="space-y-2 text-sm">
+    <ol aria-label={`${DAY_NAMES[day]} classes ${DAY_ZH[day]}的課`} className="space-y-2 text-sm">
       {rows.map((row) => {
         if (row.kind === "gap") {
           return (
             <li key={`gap-${row.gap.start}`} className="text-muted-foreground">
-              {`Free ${formatTimeRange(row.gap.start, row.gap.end)} · ${formatGapDuration(row.gap.minutes)}`}
+              <Bilingual
+                copy={{
+                  en: `Free ${formatTimeRange(row.gap.start, row.gap.end)} · ${formatGapDuration(row.gap.minutes)}`,
+                  zh: `空堂 ${formatTimeRange(row.gap.start, row.gap.end)} · ${formatGapDuration(row.gap.minutes)}`,
+                }}
+              />
             </li>
           );
         }
@@ -234,14 +275,18 @@ function DayAgenda({
               <div className="text-xs text-muted-foreground">{meeting.location}</div>
             ) : null}
             {preview?.origin === "added" ? (
-              <div className="text-xs text-muted-foreground">Added in preview</div>
+              <div className="text-xs text-muted-foreground">
+                <Bilingual copy={{ en: "Added in preview", zh: "預覽中新增" }} />
+              </div>
             ) : null}
             {preview?.replaces ? (
-              <div className="text-xs text-muted-foreground">Replaces {preview.replaces}</div>
+              <div className="text-xs text-muted-foreground">
+                <Bilingual copy={{ en: `Replaces ${preview.replaces}`, zh: `取代 ${preview.replaces}` }} />
+              </div>
             ) : null}
             {overlaps.map((line) => (
-              <div key={line} className="text-xs text-destructive-strong">
-                {line}
+              <div key={line.en} className="text-xs text-destructive-strong">
+                <Bilingual copy={line} />
               </div>
             ))}
           </li>
@@ -273,24 +318,40 @@ function ReadyPreview({ data }: { data: Extract<TimetablePreviewResult, { status
   }, [data.sections]);
 
   const regionLabel = data.kind === "saved" ? "Saved timetable preview" : "Proposed timetable change";
-  const heading = data.kind === "saved" ? "Saved timetable" : "Proposed change";
-  const subline =
-    data.plan !== null ? `${data.plan.name} · ${data.term}` : data.term;
-
-  const summaryParts = [
-    `${analysis.courseCount} courses · ${analysis.conflicts.length} conflicts`,
-  ];
-  if (analysis.unscheduled.length > 0) {
-    summaryParts.push(`${analysis.unscheduled.length} without class times`);
-  }
-  const summary = summaryParts.join(" · ");
+  const heading: Copy =
+    data.kind === "saved"
+      ? { en: "Saved timetable", zh: "已儲存的課表" }
+      : { en: "Proposed change", zh: "建議的變更" };
+  const subline = data.plan !== null ? `${data.plan.name} · ${data.term}` : data.term;
+  const courseNoun = analysis.courseCount === 1 ? "course" : "courses";
+  const summary: Copy = {
+    en: [
+      `${analysis.courseCount} ${courseNoun} · ${analysis.conflicts.length} conflicts`,
+      analysis.unscheduled.length > 0 ? `${analysis.unscheduled.length} without class times` : null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    zh: [
+      `${analysis.courseCount} 科 · ${analysis.conflicts.length} 個衝堂`,
+      analysis.unscheduled.length > 0 ? `${analysis.unscheduled.length} 科沒有上課時間` : null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  };
 
   return (
     <section aria-label={regionLabel} className="min-w-0 space-y-3 rounded-lg border p-3">
       <div className="space-y-1">
-        <h3 className="text-base font-semibold leading-snug">{heading}</h3>
+        <h3 className="text-base font-semibold leading-snug">
+          {heading.en}{" "}
+          <span lang="zh-Hant" className="mt-0.5 block text-sm font-medium text-muted-foreground">
+            {heading.zh}
+          </span>
+        </h3>
         <p className="text-xs text-muted-foreground">{subline}</p>
-        <p className="text-xs text-muted-foreground">{summary}</p>
+        <p className="text-xs text-muted-foreground">
+          <Bilingual copy={summary} />
+        </p>
       </div>
 
       <div className="min-w-0 overflow-hidden">
@@ -321,13 +382,23 @@ function ReadyPreview({ data }: { data: Extract<TimetablePreviewResult, { status
 
       {analysis.unscheduled.length > 0 ? (
         <p className="text-xs text-muted-foreground">
-          {`No class times listed: ${analysis.unscheduled.join(", ")}`}
+          <Bilingual
+            copy={{
+              en: `No class times listed: ${analysis.unscheduled.join(", ")}`,
+              zh: `沒有列出上課時間：${analysis.unscheduled.join(", ")}`,
+            }}
+          />
         </p>
       ) : null}
 
       {analysis.partial.length > 0 ? (
         <p className="text-xs text-muted-foreground">
-          {`Some class times can't be shown: ${analysis.partial.join(", ")}`}
+          <Bilingual
+            copy={{
+              en: `Some class times can't be shown: ${analysis.partial.join(", ")}`,
+              zh: `部分上課時間無法顯示：${analysis.partial.join(", ")}`,
+            }}
+          />
         </p>
       ) : null}
 
@@ -337,14 +408,28 @@ function ReadyPreview({ data }: { data: Extract<TimetablePreviewResult, { status
             href="/timetable"
             className="font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            Open My Timetable
+            <BilingualInline copy={{ en: "Open My Timetable", zh: "打開我的課表" }} />
           </Link>
         ) : data.proposal ? (
           <ProposalCard proposal={data.proposal} variant="actions" />
         ) : (
-          <p>Not saved. Add sections yourself from the course page or My Timetable.</p>
+          <p>
+            <Bilingual
+              copy={{
+                en: "Not saved. Add sections yourself from the course page or My Timetable.",
+                zh: "尚未儲存。請從課程頁或我的課表自行加入班別。",
+              }}
+            />
+          </p>
         )}
-        <p>Weekly pattern; holidays and cancellations are not shown.</p>
+        <p>
+          <Bilingual
+            copy={{
+              en: "Weekly pattern; holidays and cancellations are not shown.",
+              zh: "這是每週固定時間，不包括假期和停課。",
+            }}
+          />
+        </p>
       </footer>
     </section>
   );
@@ -361,7 +446,12 @@ function PreviewBody({ data }: { data: TimetablePreviewResult }) {
   if (data.status === "no_pasted_timetable") {
     return (
       <p className="min-w-0 rounded-lg border p-3 text-sm text-muted-foreground">
-        Paste your SI WEB timetable into the chat first.
+        <Bilingual
+          copy={{
+            en: "Paste your SI WEB timetable into the chat first.",
+            zh: "請先把 SI WEB 課表貼到對話裡。",
+          }}
+        />
       </p>
     );
   }
@@ -369,7 +459,14 @@ function PreviewBody({ data }: { data: TimetablePreviewResult }) {
   if (data.status === "nothing_to_import") {
     return (
       <div className="min-w-0 space-y-1 rounded-lg border p-3 text-sm">
-        <p>None of the pasted sections are offered this term.</p>
+        <p>
+          <Bilingual
+            copy={{
+              en: "None of the pasted sections are offered this term.",
+              zh: "貼上的班別本學期都沒有開課。",
+            }}
+          />
+        </p>
         <ul className="space-y-0.5 text-xs text-muted-foreground">
           {data.unresolved.map((item) => (
             <li key={`${item.reason}-${item.label}`}>{item.label}</li>
@@ -382,7 +479,12 @@ function PreviewBody({ data }: { data: TimetablePreviewResult }) {
   if (data.status === "too_many_sections") {
     return (
       <p className="min-w-0 rounded-lg border p-3 text-sm text-destructive-strong">
-        {`This would make ${data.count} sections; a plan holds at most ${data.limit}.`}
+        <Bilingual
+          copy={{
+            en: `This would make ${data.count} sections; a plan holds at most ${data.limit}.`,
+            zh: `這樣會有 ${data.count} 個班別，但一個課表最多只能有 ${data.limit} 個。`,
+          }}
+        />
       </p>
     );
   }
@@ -390,7 +492,14 @@ function PreviewBody({ data }: { data: TimetablePreviewResult }) {
   if (data.status === "needs_section") {
     return (
       <div className="min-w-0 space-y-2 rounded-lg border p-3 text-sm">
-        <p>{`Pick a section of ${data.courseCode} (${data.instructor}):`}</p>
+        <p>
+          <Bilingual
+            copy={{
+              en: `Pick a section of ${data.courseCode} (${data.instructor}):`,
+              zh: `請選擇 ${data.courseCode}（${data.instructor}）的班別：`,
+            }}
+          />
+        </p>
         <ul className="space-y-1 text-muted-foreground">
           {data.options.map((option) => (
             <li key={option.section}>{`${option.section} · ${option.meetings.join(", ")}`}</li>
@@ -404,27 +513,47 @@ function PreviewBody({ data }: { data: TimetablePreviewResult }) {
     if (data.timetable === "no_plan") {
       return (
         <p className="min-w-0 rounded-lg border p-3 text-sm text-muted-foreground">
-          You don&apos;t have a saved timetable yet.{" "}
-          <Link href="/timetable" className="underline-offset-2 hover:underline">
-            My Timetable
-          </Link>
+          <span className="block">
+            You don&apos;t have a saved timetable yet.{" "}
+            <Link href="/timetable" className="underline-offset-2 hover:underline">
+              My Timetable
+            </Link>
+          </span>
+          <span lang="zh-Hant" className="block">
+            你還沒有已儲存的課表。{" "}
+            <Link href="/timetable" className="underline-offset-2 hover:underline">
+              我的課表
+            </Link>
+          </span>
         </p>
       );
     }
     if (data.timetable === "loading") {
       return (
         <p className="min-w-0 rounded-lg border p-3 text-sm text-muted-foreground">
-          Your timetable is still loading. Ask again in a moment.
+          <Bilingual
+            copy={{
+              en: "Your timetable is still loading. Ask again in a moment.",
+              zh: "課表還在載入，請稍後再問。",
+            }}
+          />
         </p>
       );
     }
-    return <ToolFailureAlert message="Couldn't read your timetable." />;
+    return (
+      <ToolFailureAlert message={<Bilingual copy={READ_FAILURE} />} />
+    );
   }
 
   if (data.status === "term_mismatch") {
     return (
       <p className="min-w-0 rounded-lg border p-3 text-sm text-muted-foreground">
-        {`Your timetable is for ${data.planTerm}; class times are only available for ${data.catalogTerm}.`}
+        <Bilingual
+          copy={{
+            en: `Your timetable is for ${data.planTerm}; class times are only available for ${data.catalogTerm}.`,
+            zh: `你的課表屬於 ${data.planTerm}，上課時間只提供 ${data.catalogTerm} 的資料。`,
+          }}
+        />
       </p>
     );
   }
@@ -432,12 +561,12 @@ function PreviewBody({ data }: { data: TimetablePreviewResult }) {
   if (data.status === "not_found") {
     return (
       <p className="min-w-0 rounded-lg border p-3 text-sm text-muted-foreground">
-        No such section on this site.
+        <Bilingual copy={{ en: "No such section on this site.", zh: "本站沒有這個班別。" }} />
       </p>
     );
   }
 
-  return <ToolFailureAlert message={PREVIEW_FAILURE} />;
+  return <ToolFailureAlert message={<Bilingual copy={PREVIEW_FAILURE} />} />;
 }
 
 export function TimetablePreviewToolResult({
@@ -453,11 +582,11 @@ export function TimetablePreviewToolResult({
 
   const view = parseTimetablePreviewResult(result ?? "");
   if (view.kind === "malformed") {
-    return <ToolFailureAlert message={PREVIEW_FAILURE} />;
+    return <ToolFailureAlert message={<Bilingual copy={PREVIEW_FAILURE} />} />;
   }
 
   if (view.data.status === "invalid_request" || view.data.status === "temporarily_unavailable") {
-    return <ToolFailureAlert message={PREVIEW_FAILURE} />;
+    return <ToolFailureAlert message={<Bilingual copy={PREVIEW_FAILURE} />} />;
   }
 
   return <PreviewBody data={view.data} />;

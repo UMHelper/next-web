@@ -2,6 +2,7 @@
 
 import React, { useMemo, useRef, useState } from "react";
 
+import { Bilingual, BilingualInline, type Copy } from "@/components/bilingual";
 import { useTimetablePlanner } from "@/components/timetable/planner-provider";
 import WeekGrid from "@/components/timetable/week-grid";
 import { Button } from "@/components/ui/button";
@@ -34,54 +35,93 @@ type CardStatus =
   | "discarded"
   | "saved";
 
-const MODE_LABELS: Record<ImportMode, string> = {
-  replace: "Replace plan",
-  merge: "Merge",
-  new_plan: "New plan",
+const MODE_LABELS: Record<ImportMode, Copy> = {
+  replace: { en: "Replace plan", zh: "取代課表" },
+  merge: { en: "Merge", zh: "合併" },
+  new_plan: { en: "New plan", zh: "新課表" },
 };
 
-const MODE_HELP: Record<ImportMode, string> = {
-  replace: "Your plan becomes exactly this timetable.",
-  merge: "Adds these sections and keeps your other courses. A course already in your plan switches to the imported section.",
-  new_plan: "Creates a separate plan and leaves this one unchanged.",
+const MODE_HELP: Record<ImportMode, Copy> = {
+  replace: { en: "Your plan becomes exactly this timetable.", zh: "你的課表會變成跟這份完全一樣。" },
+  merge: {
+    en: "Adds these sections and keeps your other courses. A course already in your plan switches to the imported section.",
+    zh: "加入這些班別，並保留你的其他課程。課表裡已有的課程會改成匯入的班別。",
+  },
+  new_plan: {
+    en: "Creates a separate plan and leaves this one unchanged.",
+    zh: "另建一個課表，這份維持不變。",
+  },
 };
 
-const UNRESOLVED_TEXT: Record<UnresolvedReason, string> = {
-  not_offered: "not offered this term",
-  duplicate_course: "skipped, one section per course",
-  not_found: "not found this term",
-  not_in_plan: "not in your plan",
+const UNRESOLVED_TEXT: Record<UnresolvedReason, Copy> = {
+  not_offered: { en: "not offered this term", zh: "本學期未開課" },
+  duplicate_course: { en: "skipped, one section per course", zh: "已略過，每科只留一個班別" },
+  not_found: { en: "not found this term", zh: "本學期找不到" },
+  not_in_plan: { en: "not in your plan", zh: "不在你的課表裡" },
 };
 
-const STATUS_TEXT: Record<Exclude<CardStatus, "saved">, string> = {
-  loading: "Loading your timetable…",
-  empty_import: "None of these sections are offered this term.",
-  pending: "Nothing changes until you approve.",
-  unchanged: "Your timetable already matches this.",
-  stale: "Your plan changed. Ask again.",
-  too_many: "",
-  rejected: "Not applied.",
-  saving: "Saving…",
-  saved_local: "Saved on this device. It will sync when the connection is back.",
-  sync_conflict: "This plan was changed somewhere else. Choose which version to keep.",
-  discarded: "Not applied. You kept the other version.",
+const STATUS_TEXT: Record<Exclude<CardStatus, "saved" | "too_many">, Copy> = {
+  loading: { en: "Loading your timetable…", zh: "正在載入你的課表…" },
+  empty_import: { en: "None of these sections are offered this term.", zh: "這些班別本學期都沒有開課。" },
+  pending: { en: "Nothing changes until you approve.", zh: "在你批准之前，不會有任何變更。" },
+  unchanged: { en: "Your timetable already matches this.", zh: "你的課表已經跟這份一樣。" },
+  stale: { en: "Your plan changed. Ask again.", zh: "你的課表已變更，請再問一次。" },
+  rejected: { en: "Not applied.", zh: "未套用。" },
+  saving: { en: "Saving…", zh: "儲存中…" },
+  saved_local: {
+    en: "Saved on this device. It will sync when the connection is back.",
+    zh: "已存在這部裝置。連線恢復後會同步。",
+  },
+  sync_conflict: {
+    en: "This plan was changed somewhere else. Choose which version to keep.",
+    zh: "這份課表在別的地方被改過。請選擇要保留哪個版本。",
+  },
+  discarded: { en: "Not applied. You kept the other version.", zh: "未套用。你保留了另一個版本。" },
 };
+
+const GROUP_LABELS = {
+  adding: { en: "Adding", zh: "新增" },
+  leaving: { en: "Leaving", zh: "移除" },
+  clashes: { en: "Clashes", zh: "衝堂" },
+  excluded: { en: "Not included", zh: "未列入" },
+} as const;
+
+const TITLE_ZH: Record<string, string> = {
+  "Proposed timetable change": "建議的課表變更",
+  "Import from SI WEB": "從 SI WEB 匯入課表",
+};
+
+const APPROVE: Copy = { en: "Approve", zh: "批准" };
+const REJECT: Copy = { en: "Reject", zh: "拒絕" };
+const KEEP_VERSION: Copy = { en: "Keep this version", zh: "保留這個版本" };
+const OTHER_VERSION: Copy = { en: "Use the other version", zh: "用另一個版本" };
+
+function CountHeading({ copy, count }: { copy: Copy; count: number }) {
+  return (
+    <h4 className="text-xs font-semibold">
+      <span>
+        {copy.en} ({count})
+      </span>{" "}
+      <span lang="zh-Hant" className="mt-0.5 block font-normal text-muted-foreground">
+        {copy.zh}（{count}）
+      </span>
+    </h4>
+  );
+}
 
 function SectionGroup({
   heading,
   sections,
   unscheduled,
 }: {
-  heading: string;
+  heading: Copy;
   sections: ProposalSection[];
   unscheduled: string[];
 }) {
   if (sections.length === 0) return null;
   return (
     <div className="space-y-1">
-      <h4 className="text-xs font-semibold">
-        {heading} ({sections.length})
-      </h4>
+      <CountHeading copy={heading} count={sections.length} />
       <ul className="space-y-0.5 text-xs">
         {sections.map((section) => {
           const label = sectionLabel(section);
@@ -89,8 +129,16 @@ function SectionGroup({
             <li key={section.key} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <span className="font-medium">{label}</span>
               <span className="text-muted-foreground">{section.courseTitle ?? section.prof}</span>
-              {section.replaces && <span className="text-muted-foreground">replaces {section.replaces}</span>}
-              {unscheduled.includes(label) && <span className="text-muted-foreground">no meeting times</span>}
+              {section.replaces && (
+                <span className="text-muted-foreground">
+                  replaces <span lang="zh-Hant">取代</span> {section.replaces}
+                </span>
+              )}
+              {unscheduled.includes(label) && (
+                <span className="text-muted-foreground">
+                  <span>no meeting times</span> <span lang="zh-Hant">沒有上課時間</span>
+                </span>
+              )}
             </li>
           );
         })}
@@ -171,7 +219,7 @@ export default function ProposalCard({
     if (!clientRef) return;
     const result = setPlanSections(clientRef, computed.result);
     if (!result.ok) {
-      toast.error("This change could not be saved. Ask again.");
+        toast.error("This change could not be saved. Ask again. 這個變更無法儲存，請再問一次。");
       return;
     }
     setApproved({ clientRef, snapshot: computed });
@@ -181,7 +229,7 @@ export default function ProposalCard({
     ? targetPlan?.name
     : activePlan && effectiveMode !== "new_plan"
       ? activePlan.name
-      : "New plan";
+      : "New plan 新課表";
   const term = currentTerm ? formatAcademicYear(currentTerm.year, currentTerm.sem) : null;
 
   return (
@@ -191,14 +239,21 @@ export default function ProposalCard({
     >
       {full && (
         <header className="space-y-0.5">
-          <h3 className="text-base font-semibold leading-snug">{title}</h3>
+          <h3 className="text-base font-semibold leading-snug">
+            {title}{" "}
+            {TITLE_ZH[title] ? (
+              <span lang="zh-Hant" className="mt-0.5 block text-sm font-medium text-muted-foreground">
+                {TITLE_ZH[title]}
+              </span>
+            ) : null}
+          </h3>
           <p className="text-xs text-muted-foreground">{[planName, term].filter(Boolean).join(" · ")}</p>
         </header>
       )}
 
       {canChooseMode && !approved && !rejected && (
         <div className="space-y-1">
-          <div role="radiogroup" aria-label="How to import" className="flex flex-wrap gap-1">
+          <div role="radiogroup" aria-label="How to import 匯入方式" className="flex flex-wrap gap-1">
             {IMPORT_MODES.map((option) => (
               <button
                 key={option}
@@ -209,17 +264,24 @@ export default function ProposalCard({
                 onClick={() => setMode(option)}
                 className="rounded border border-border px-2 py-1 text-xs data-[selected=true]:border-brand data-[selected=true]:bg-surface-subtle"
               >
-                {MODE_LABELS[option]}
+                <BilingualInline copy={MODE_LABELS[option]} />
               </button>
             ))}
           </div>
-          <p className="text-xs text-muted-foreground">{MODE_HELP[mode]}</p>
+          <p className="text-xs text-muted-foreground">
+            <Bilingual copy={MODE_HELP[mode]} />
+          </p>
         </div>
       )}
 
       {!approved && computed.status === "too_many_sections" && (
         <p className="text-xs text-destructive-strong">
-          This would make {computed.count} sections; a plan holds at most {computed.limit}.
+          <Bilingual
+            copy={{
+              en: `This would make ${computed.count} sections; a plan holds at most ${computed.limit}.`,
+              zh: `這樣會有 ${computed.count} 個班別，但一個課表最多只能有 ${computed.limit} 個。`,
+            }}
+          />
         </p>
       )}
 
@@ -232,26 +294,40 @@ export default function ProposalCard({
           )}
           {full && (
             <SectionGroup
-              heading="Adding"
+              heading={GROUP_LABELS.adding}
               sections={shown.sections.filter((item) => item.change === "added")}
               unscheduled={shown.unscheduled}
             />
           )}
           <SectionGroup
-            heading="Leaving"
+            heading={GROUP_LABELS.leaving}
             sections={shown.sections.filter((item) => item.change === "leaving")}
             unscheduled={shown.unscheduled}
           />
           {full && shown.unchanged.length > 0 && (
-            <p className="text-xs text-muted-foreground">Unchanged: {shown.unchanged.join(", ")}</p>
+            <p className="text-xs text-muted-foreground">
+              <Bilingual
+                copy={{
+                  en: `Unchanged: ${shown.unchanged.join(", ")}`,
+                  zh: `不變：${shown.unchanged.join(", ")}`,
+                }}
+              />
+            </p>
           )}
           {full && shown.conflicts.length > 0 && (
             <div className="space-y-1">
-              <h4 className="text-xs font-semibold text-destructive-strong">Clashes ({shown.conflicts.length})</h4>
+              <div className="text-destructive-strong">
+                <CountHeading copy={GROUP_LABELS.clashes} count={shown.conflicts.length} />
+              </div>
               <ul className="space-y-0.5 text-xs text-destructive-strong">
                 {shown.conflicts.map((conflict) => (
                   <li key={`${conflict.day}-${conflict.a}-${conflict.b}-${conflict.overlap}`}>
-                    {conflict.day} {conflict.overlap}: {conflict.a} and {conflict.b}
+                    <Bilingual
+                      copy={{
+                        en: `${conflict.day} ${conflict.overlap}: ${conflict.a} and ${conflict.b}`,
+                        zh: `${conflict.day} ${conflict.overlap}：${conflict.a} 與 ${conflict.b}`,
+                      }}
+                    />
                   </li>
                 ))}
               </ul>
@@ -262,28 +338,45 @@ export default function ProposalCard({
 
       {proposal.unresolved.length > 0 && (
         <div className="space-y-1">
-          <h4 className="text-xs font-semibold">Not included</h4>
+          <h4 className="text-xs font-semibold">
+            {GROUP_LABELS.excluded.en}
+            <span lang="zh-Hant" className="mt-0.5 block font-normal text-muted-foreground">
+              {GROUP_LABELS.excluded.zh}
+            </span>
+          </h4>
           <ul className="space-y-0.5 text-xs text-muted-foreground">
-            {proposal.unresolved.map((item) => (
-              <li key={`${item.reason}-${item.label}`}>
-                {item.label}: {UNRESOLVED_TEXT[item.reason]}
-              </li>
-            ))}
+            {proposal.unresolved.map((item) => {
+              const reason = UNRESOLVED_TEXT[item.reason];
+              return (
+                <li key={`${item.reason}-${item.label}`}>
+                  <Bilingual copy={{ en: `${item.label}: ${reason.en}`, zh: `${item.label}：${reason.zh}` }} />
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
 
       <footer className="space-y-2 border-t border-border pt-2">
         <p role="status" className="text-xs text-muted-foreground">
-          {status === "saved" ? `Saved to ${targetPlan?.name ?? "your timetable"}.` : STATUS_TEXT[status]}
+          {status === "saved" ? (
+            <Bilingual
+              copy={{
+                en: `Saved to ${targetPlan?.name ?? "your timetable"}.`,
+                zh: `已儲存到 ${targetPlan?.name ?? "你的課表"}。`,
+              }}
+            />
+          ) : status === "too_many" ? null : (
+            <Bilingual copy={STATUS_TEXT[status]} />
+          )}
         </p>
         {status === "pending" && (
           <div className="flex gap-2">
             <Button size="sm" onClick={approve}>
-              Approve
+              <BilingualInline copy={APPROVE} />
             </Button>
             <Button size="sm" variant="outline" onClick={() => setRejected(true)}>
-              Reject
+              <BilingualInline copy={REJECT} />
             </Button>
           </div>
         )}
@@ -306,7 +399,7 @@ export default function ProposalCard({
                 }
               }}
             >
-              Keep this version
+              <BilingualInline copy={KEEP_VERSION} />
             </Button>
             <Button
               size="sm"
@@ -325,7 +418,7 @@ export default function ProposalCard({
                     }
                   } catch {
                     if (choice === conflictChoiceRef.current) {
-                      toast.error("Couldn't load the other version. Try again.");
+                      toast.error("Couldn't load the other version. Try again. 無法載入另一個版本，請再試一次。");
                     }
                   }
                 } finally {
@@ -334,7 +427,7 @@ export default function ProposalCard({
                 }
               }}
             >
-              Use the other version
+              <BilingualInline copy={OTHER_VERSION} />
             </Button>
           </div>
         )}
