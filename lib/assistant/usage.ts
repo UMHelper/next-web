@@ -109,6 +109,41 @@ function toDay(row: DailyRow, pricing: UsagePricing): AssistantUsageDay {
   };
 }
 
+const USAGE_SCHEMA_MISSING_CODES = new Set(["PGRST202", "PGRST205", "42P01", "42703"]);
+
+type UsageSummaryError = NonNullable<AssistantUsageSummary["error"]>;
+
+function postgrestCode(error: unknown): string | null {
+  if (!error || typeof error !== "object" || !("code" in error)) return null;
+  const code = (error as { code: unknown }).code;
+  return typeof code === "string" ? code : null;
+}
+
+function classifyUsageReadError(error: unknown): UsageSummaryError {
+  const code = postgrestCode(error);
+  if (code && USAGE_SCHEMA_MISSING_CODES.has(code)) return "usage_schema_missing";
+  return "usage_unavailable";
+}
+
+function mergeUsageError(
+  current: UsageSummaryError | undefined,
+  next: UsageSummaryError,
+): UsageSummaryError {
+  if (next === "usage_schema_missing" || current === "usage_schema_missing") {
+    return "usage_schema_missing";
+  }
+  return "usage_unavailable";
+}
+
+function recordUsageReadFailure(
+  error: unknown,
+  current: UsageSummaryError | undefined,
+): UsageSummaryError {
+  const code = postgrestCode(error);
+  if (code) console.error("[assistant-usage]", code);
+  return mergeUsageError(current, classifyUsageReadError(error));
+}
+
 async function headCount(
   table: "assistant_turn_charges" | "assistant_usage_events",
   options: { column: string; since: string; outcome?: string },
@@ -120,7 +155,7 @@ async function headCount(
   if (options.outcome) query = query.eq("outcome", options.outcome);
 
   const { count: rows, error } = await query;
-  if (error) throw new Error(error.message);
+  if (error) throw error;
   return rows ?? 0;
 }
 
@@ -147,7 +182,7 @@ export async function readAssistantUsageSummary(
     base = { perHour: config.ratePerHour, perDay: config.ratePerDay };
   }
 
-  let unavailable = false;
+  let usageError: UsageSummaryError | undefined;
   let chargedTurnsHour = 0;
   let chargedTurnsDay = 0;
   let denialsToday = 0;
@@ -161,8 +196,8 @@ export async function readAssistantUsageSummary(
         outcome: "denied_quota",
       }),
     ]);
-  } catch {
-    unavailable = true;
+  } catch (error) {
+    usageError = recordUsageReadFailure(error, usageError);
   }
 
   let rows: DailyRow[] = [];
@@ -171,12 +206,12 @@ export async function readAssistantUsageSummary(
       target_days: dayWindow,
     });
     if (error) {
-      unavailable = true;
+      usageError = recordUsageReadFailure(error, usageError);
     } else {
       rows = Array.isArray(data) ? (data as DailyRow[]) : [];
     }
-  } catch {
-    unavailable = true;
+  } catch (error) {
+    usageError = recordUsageReadFailure(error, usageError);
   }
 
   const daily = rows.map((row) => toDay(row, pricing));
@@ -197,6 +232,6 @@ export async function readAssistantUsageSummary(
     },
     daily,
     cost: { estimate: true, configured, currency: "USD" },
-    ...(unavailable ? { error: "usage_unavailable" as const } : {}),
+    ...(usageError ? { error: usageError } : {}),
   };
 }

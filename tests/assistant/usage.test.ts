@@ -179,6 +179,27 @@ describe("readAssistantUsageSummary", () => {
     expect(summary.limits.perHour).toBe(30);
   });
 
+  it("reports usage_schema_missing when the RPC returns a missing-schema code", async () => {
+    rpc.mockResolvedValue({
+      data: null,
+      error: { message: "function not found", code: "PGRST202" },
+    });
+
+    const summary = await readAssistantUsageSummary();
+
+    expect(summary.error).toBe("usage_schema_missing");
+  });
+
+  it("reports usage_schema_missing when a usage table is missing", async () => {
+    from.mockImplementation(() =>
+      countQuery({ count: 0, error: { message: "relation does not exist", code: "42P01" } }),
+    );
+
+    const summary = await readAssistantUsageSummary();
+
+    expect(summary.error).toBe("usage_schema_missing");
+  });
+
   it("exposes only pseudonymous aggregates", async () => {
     rpc.mockResolvedValue({ data: [dailyRow()], error: null });
     const serialized = JSON.stringify(await readAssistantUsageSummary());

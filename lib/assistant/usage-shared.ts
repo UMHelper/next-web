@@ -43,7 +43,7 @@ export type AssistantUsageSummary = {
   };
   daily: AssistantUsageDay[];
   cost: { estimate: true; configured: boolean; currency: "USD" };
-  error?: "usage_unavailable";
+  error?: "usage_unavailable" | "usage_schema_missing";
 };
 
 export const ASSISTANT_USAGE_DAY_WINDOWS = [7, 14, 30] as const;
