@@ -11,7 +11,10 @@ vi.mock("@/lib/supabase/admin", () => ({ default: { from, rpc } }));
 import { parseAssistantUsageDays } from "@/lib/assistant/usage-shared";
 import { estimateUsageCost, readAssistantUsageSummary } from "@/lib/assistant/usage";
 
-function countQuery(result: { count: number | null; error: { message: string } | null }) {
+function countQuery(result: {
+  count: number | null;
+  error: { message: string; code?: string } | null;
+}) {
   const builder = {
     select: () => builder,
     gte: () => builder,
