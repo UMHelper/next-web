@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from "react";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { flushSync } from "react-dom";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -168,6 +168,8 @@ const lastPageContext = () => {
 async function openPanel() {
   act(() => openAssistant());
   expect(await screen.findByTestId("assistant-chat")).toBeTruthy();
+  // The chat can reach the DOM before the provider's passive effect runs.
+  await waitFor(() => expect(providerLife.live).toBe(1));
 }
 
 beforeEach(() => {
