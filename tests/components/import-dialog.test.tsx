@@ -49,7 +49,7 @@ describe("ImportDialog", () => {
     paste(SIWEB_TIMETABLE_SAMPLE);
     expect(screen.getByText("3 sections detected")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preview 預覽" }));
     await waitFor(() => expect(screen.getByTestId("proposal")).toBeTruthy());
     expect(resolveImportMock).toHaveBeenCalledWith(SIWEB_SAMPLE_PAIRS);
     const shown = screen.getByTestId("proposal").textContent ?? "";
@@ -61,7 +61,7 @@ describe("ImportDialog", () => {
     open();
     paste("hello world");
     expect(screen.getByText("No courses found — check that the whole page was copied.")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Preview" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Preview 預覽" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("explains codes without sections", () => {
@@ -76,7 +76,7 @@ describe("ImportDialog", () => {
     resolveImportMock.mockRejectedValue(new Error("down"));
     open();
     paste(SIWEB_TIMETABLE_SAMPLE);
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preview 預覽" }));
     await waitFor(() => expect(screen.getByText("Course data is unavailable. Try again.")).toBeTruthy());
   });
 
@@ -94,13 +94,13 @@ describe("ImportDialog", () => {
     open();
     paste("Class Timetable (2nd Semester of Academic Year 2026/2027)\n08:30-09:45 CSCI2005(001) E22-G010");
     expect(screen.getByText(warning)).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Preview" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "Preview 預覽" }) as HTMLButtonElement).disabled).toBe(false);
 
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preview 預覽" }));
     await waitFor(() => expect(screen.getByTestId("proposal")).toBeTruthy());
     expect(screen.getByText(warning)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Paste again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste again 重新貼上" }));
     expect(screen.queryByText(warning)).toBeNull();
   });
 
@@ -137,14 +137,14 @@ describe("ImportDialog", () => {
 
     open();
     paste(SIWEB_TIMETABLE_SAMPLE);
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preview 預覽" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     fireEvent.click(screen.getByRole("button", { name: "Import from SI WEB" }));
 
     paste("GEST1000 (009)");
     expect(screen.getByText("1 section detected")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preview 預覽" }));
 
     await waitFor(() => {
       const shown = screen.getByTestId("proposal").textContent ?? "";
