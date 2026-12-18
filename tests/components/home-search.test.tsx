@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -15,6 +15,7 @@ vi.mock("@clerk/nextjs", () => ({ useAuth: () => mocks.auth }));
 
 import { HomeSearch } from "@/components/home-search";
 import { installFakeStorage } from "@/tests/helpers/fake-storage";
+import { installAssistantViewport, resizeAssistantViewport } from "@/tests/helpers/assistant-viewport";
 
 const PAYLOAD = {
   courses: [
@@ -37,6 +38,7 @@ describe("HomeSearch", () => {
     mocks.auth.isLoaded = true;
     mocks.auth.isSignedIn = true;
     installFakeStorage();
+    installAssistantViewport(1280);
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
@@ -291,5 +293,34 @@ describe("HomeSearch", () => {
     const ask = await screen.findByRole("option", { name: /Ask AI/ });
     fireEvent.click(ask);
     expect(mocks.openAssistant).toHaveBeenCalledWith({ prompt: "ACCT", autoSend: true });
+  });
+
+  it.each([375, 768, 1023])("hides assistant entry points below desktop at %ipx", async (width) => {
+    installAssistantViewport(width);
+    render(<HomeSearch initialAssistantAccess="enabled" />);
+    const input = screen.getByRole("combobox");
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "ACCT" } });
+
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/command-palette"), expect.anything()),
+    );
+    expect(screen.queryByRole("button", { name: "Ask AI" })).toBeNull();
+    expect(screen.queryByRole("option", { name: /Ask AI|Sign in to ask AI/ })).toBeNull();
+    expect(screen.queryByText("Try asking")).toBeNull();
+    expect(fetch).not.toHaveBeenCalledWith("/api/assistant/access", expect.anything());
+  });
+
+  it("restores Ask AI after resizing back to desktop", async () => {
+    render(<HomeSearch initialAssistantAccess="enabled" />);
+    const input = screen.getByRole("combobox");
+    fireEvent.focus(input);
+    expect(screen.getAllByRole("button", { name: "Ask AI" }).length).toBeGreaterThan(0);
+
+    act(() => resizeAssistantViewport(800));
+    expect(screen.queryByRole("button", { name: "Ask AI" })).toBeNull();
+
+    act(() => resizeAssistantViewport(1280));
+    expect(screen.getAllByRole("button", { name: "Ask AI" }).length).toBeGreaterThan(0);
   });
 });
