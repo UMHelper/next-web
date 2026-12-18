@@ -97,6 +97,11 @@ export default function AssistantUsageClient({ initial }: { initial: AssistantUs
           DISABLE_RATE_LIMIT is on. Quota is not enforced; usage is still written after each run.
         </p>
       ) : null}
+      {summary.error === "usage_schema_missing" ? (
+        <p role="status" className="mt-3 rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs">
+          Usage tables are not installed on this database. Apply the assistant admin ops migrations.
+        </p>
+      ) : null}
       {summary.error === "usage_unavailable" ? (
         <p role="status" className="mt-3 rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs">
           Usage is temporarily unavailable. Quota enforcement is unaffected.

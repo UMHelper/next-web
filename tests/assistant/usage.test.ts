@@ -11,7 +11,10 @@ vi.mock("@/lib/supabase/admin", () => ({ default: { from, rpc } }));
 import { parseAssistantUsageDays } from "@/lib/assistant/usage-shared";
 import { estimateUsageCost, readAssistantUsageSummary } from "@/lib/assistant/usage";
 
-function countQuery(result: { count: number | null; error: { message: string } | null }) {
+function countQuery(result: {
+  count: number | null;
+  error: { message: string; code?: string } | null;
+}) {
   const builder = {
     select: () => builder,
     gte: () => builder,
@@ -177,6 +180,27 @@ describe("readAssistantUsageSummary", () => {
     expect(summary.daily).toEqual([]);
     expect(summary.error).toBe("usage_unavailable");
     expect(summary.limits.perHour).toBe(30);
+  });
+
+  it("reports usage_schema_missing when the RPC returns a missing-schema code", async () => {
+    rpc.mockResolvedValue({
+      data: null,
+      error: { message: "function not found", code: "PGRST202" },
+    });
+
+    const summary = await readAssistantUsageSummary();
+
+    expect(summary.error).toBe("usage_schema_missing");
+  });
+
+  it("reports usage_schema_missing when a usage table is missing", async () => {
+    from.mockImplementation(() =>
+      countQuery({ count: 0, error: { message: "relation does not exist", code: "42P01" } }),
+    );
+
+    const summary = await readAssistantUsageSummary();
+
+    expect(summary.error).toBe("usage_schema_missing");
   });
 
   it("exposes only pseudonymous aggregates", async () => {
