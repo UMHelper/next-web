@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   openAssistant: vi.fn(),
+  openSignInModal: vi.fn(),
   pathname: "/catalog",
   auth: { isLoaded: true, isSignedIn: true },
 }));
@@ -17,6 +18,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/assistant/open", () => ({
   openAssistant: mocks.openAssistant,
 }));
+vi.mock("@/lib/clerk/open-sign-in-modal", () => ({ useOpenSignInModal: () => mocks.openSignInModal }));
 vi.mock("@clerk/nextjs", () => ({ useAuth: () => mocks.auth }));
 
 import { CommandPalette } from "@/components/command-palette";
@@ -94,7 +96,8 @@ describe("CommandPalette", () => {
     fireEvent.click(signIn);
 
     expect(openAssistant).not.toHaveBeenCalled();
-    expect(push).toHaveBeenCalledWith("/sign-in?redirect_url=%2F");
+    expect(mocks.openSignInModal).toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalledWith(expect.stringContaining("/sign-in"));
   });
 
   it("offers Ask AI with the current query", async () => {
