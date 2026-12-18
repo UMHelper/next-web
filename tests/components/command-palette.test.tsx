@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -22,6 +22,7 @@ vi.mock("@/lib/clerk/open-sign-in-modal", () => ({ useOpenSignInModal: () => moc
 vi.mock("@clerk/nextjs", () => ({ useAuth: () => mocks.auth }));
 
 import { CommandPalette } from "@/components/command-palette";
+import { installAssistantViewport, resizeAssistantViewport } from "@/tests/helpers/assistant-viewport";
 import { installFakeStorage } from "@/tests/helpers/fake-storage";
 
 const PAYLOAD = {
@@ -54,6 +55,7 @@ describe("CommandPalette", () => {
     mocks.auth.isSignedIn = true;
     mocks.pathname = "/catalog";
     installFakeStorage();
+    installAssistantViewport(1280);
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
@@ -123,5 +125,32 @@ describe("CommandPalette", () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/assistant/access", expect.anything()));
     expect(screen.getByRole("option", { name: /Courses/ })).toBeTruthy();
     expect(screen.getByRole("option", { name: /Timetable/ })).toBeTruthy();
+  });
+
+  it("hides Ask AI on narrow viewports but still searches", async () => {
+    installAssistantViewport(375);
+    const input = renderPalette();
+    fireEvent.change(input, { target: { value: "ACCT" } });
+
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/command-palette"), expect.anything()),
+    );
+    expect(screen.queryByRole("option", { name: /Ask AI|Sign in to ask AI/ })).toBeNull();
+    expect(fetch).not.toHaveBeenCalledWith("/api/assistant/access", expect.anything());
+    expect(screen.getByRole("option", { name: /ACCT1000/ })).toBeTruthy();
+  });
+
+  it("shows Ask AI after resizing to desktop while open", async () => {
+    installAssistantViewport(800);
+    const input = renderPalette();
+    fireEvent.change(input, { target: { value: "ACCT" } });
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/command-palette"), expect.anything()),
+    );
+    expect(screen.queryByRole("option", { name: /Ask AI/ })).toBeNull();
+
+    act(() => resizeAssistantViewport(1280));
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/assistant/access", expect.anything()));
+    expect(screen.getByRole("option", { name: /Ask AI/ })).toBeTruthy();
   });
 });

@@ -29,7 +29,7 @@ export function HomeSearchSkeleton() {
       <div className="flex flex-wrap gap-3">
         <Skeleton className="h-10 w-44" />
         <Skeleton className="h-10 w-32" />
-        <Skeleton className="h-10 w-36" />
+        <Skeleton className="hidden h-10 w-36 lg:block" />
       </div>
     </div>
   );
