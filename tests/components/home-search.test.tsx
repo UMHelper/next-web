@@ -4,11 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   openAssistant: vi.fn(),
+  openSignInModal: vi.fn(),
   auth: { isLoaded: true, isSignedIn: true },
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock("@/lib/assistant/open", () => ({ openAssistant: mocks.openAssistant }));
+vi.mock("@/lib/clerk/open-sign-in-modal", () => ({ useOpenSignInModal: () => mocks.openSignInModal }));
 vi.mock("@clerk/nextjs", () => ({ useAuth: () => mocks.auth }));
 
 import { HomeSearch } from "@/components/home-search";
@@ -205,7 +207,8 @@ describe("HomeSearch", () => {
 
     const signIn = screen.getByRole("option", { name: /Sign in to ask AI/ });
     fireEvent.click(signIn);
-    expect(mocks.push).toHaveBeenCalledWith("/sign-in?redirect_url=%2F");
+    expect(mocks.openSignInModal).toHaveBeenCalled();
+    expect(mocks.push).not.toHaveBeenCalledWith(expect.stringContaining("/sign-in"));
     expect(mocks.openAssistant).not.toHaveBeenCalled();
   });
 

@@ -12,6 +12,7 @@ import {
   User,
 } from "lucide-react";
 import { useAuth } from "@clerk/nextjs";
+import { useOpenSignInModal } from "@/lib/clerk/open-sign-in-modal";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -120,6 +121,7 @@ function itemIcon(item: PaletteItem) {
 export function CommandPalette({ variant = "header" }: { variant?: "header" | "hero" }) {
   const router = useRouter();
   const pathname = usePathname();
+  const openSignInModal = useOpenSignInModal();
   const { isLoaded, isSignedIn } = useAuth();
   const signedOut = isLoaded && !isSignedIn;
   const [open, setOpen] = useState(false);
@@ -283,9 +285,7 @@ export function CommandPalette({ variant = "header" }: { variant?: "header" | "h
       if (item.kind === "ai") {
         if (!isLoaded) return;
         if (!isSignedIn) {
-          const returnTo =
-            typeof window === "undefined" ? "/" : `${window.location.pathname}${window.location.search}`;
-          router.push(`/sign-in?redirect_url=${encodeURIComponent(returnTo)}`);
+          openSignInModal();
           return;
         }
         const prompt = query.trim();
@@ -296,7 +296,7 @@ export function CommandPalette({ variant = "header" }: { variant?: "header" | "h
       setRecents(readRecents());
       if (item.href) router.push(item.href);
     },
-    [isLoaded, isSignedIn, query, router],
+    [isLoaded, isSignedIn, openSignInModal, query, router],
   );
 
   const onInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {

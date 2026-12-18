@@ -12,6 +12,7 @@ import {
   User,
 } from "lucide-react";
 import { useAuth } from "@clerk/nextjs";
+import { useOpenSignInModal } from "@/lib/clerk/open-sign-in-modal";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -178,6 +179,7 @@ export function HomeSearch({
   initialAssistantAccess?: "enabled" | "denied" | null;
 } = {}) {
   const router = useRouter();
+  const openSignInModal = useOpenSignInModal();
   const { isLoaded, isSignedIn } = useAuth();
   const signedOut = isLoaded && !isSignedIn;
   const serverSignedOut = initialAssistantAccess === null;
@@ -286,9 +288,8 @@ export function HomeSearch({
   }, []);
 
   const signInToAsk = useCallback(() => {
-    const returnTo = typeof window === "undefined" ? "/" : `${window.location.pathname}${window.location.search}`;
-    router.push(`/sign-in?redirect_url=${encodeURIComponent(returnTo)}`);
-  }, [router]);
+    openSignInModal();
+  }, [openSignInModal]);
 
   const requestAssistant = useCallback(
     (detail: Parameters<typeof openAssistant>[0] = {}) => {
