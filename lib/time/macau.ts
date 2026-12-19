@@ -10,6 +10,13 @@ export function formatDatabaseLastUpdateLabel(value: string | null): string {
   return value;
 }
 
+/** Start of the Macau calendar day containing `now`, as a UTC instant. */
+export function macauStartOfDay(now = new Date()): Date {
+  const midnight = parseMacauDateMidnight(macauCalendarDate(now));
+  if (!midnight) throw new Error("Invalid Macau calendar date");
+  return midnight;
+}
+
 /** Parse a stored YYYY-MM-DD as midnight in Macau for sitemap metadata. */
 export function parseMacauDateMidnight(value: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);

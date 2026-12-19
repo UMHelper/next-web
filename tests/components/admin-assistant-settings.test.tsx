@@ -57,31 +57,56 @@ const settings: AssistantSettingsInitial = {
 
 const usage: AssistantUsageSummary = {
   generatedAt: "2026-10-28T12:00:00.000Z",
+  timezone: "Asia/Macau",
   recording: { status: "live" },
   limits: { perHour: 30, perDay: 200 },
   current: { chargedTurnsHour: 2, chargedTurnsDay: 12, denialsToday: 1 },
   totals: {
-    accepted: 12,
+    unfinishedRuns: 12,
     completed: 10,
     providerErrors: 1,
+    clientAborted: 0,
+    executionLimit: 0,
     denied: 1,
     rejected: 0,
     inputTokens: 1_000,
+    cachedInputTokens: 400,
     outputTokens: 200,
+    modelMs: 12_000,
+  },
+  product: {
+    uniqueUsers: 3,
+    returningUsers: 1,
+    threadsTotal: 4,
+    threadsMultiRun: 2,
+    clientAborted: 0,
+    executionLimit: 0,
+    durationP50Ms: 3_000,
+    durationP95Ms: 5_000,
+    cacheHitRate: 0.4,
+    providerErrors24h: 0,
   },
   daily: [
     {
       day: "2026-10-27",
+      isPartial: false,
       accepted: 12,
       completed: 10,
       providerErrors: 1,
+      clientAborted: 0,
+      executionLimit: 0,
       denied: 1,
       rejected: 0,
       inputTokens: 1_000,
+      cachedInputTokens: 400,
       outputTokens: 200,
+      modelMs: 12_000,
+      steps: 8,
+      toolCalls: 5,
       estimatedCostUsd: null,
     },
   ],
+  hourly: [],
   cost: { estimate: true, configured: false, currency: "USD" },
 };
 
@@ -166,7 +191,9 @@ describe("AssistantUsageClient", () => {
   it("renders summary stats and charts instead of the daily table", () => {
     render(React.createElement(AssistantUsageClient, { initial: usage }));
 
-    expect(screen.getByText("Accepted turns · last hour")).toBeTruthy();
+    expect(screen.getByText("Charged turns · last hour")).toBeTruthy();
+    expect(screen.getByText("Quota denials")).toBeTruthy();
+    expect(screen.getByText(/today ·/)).toBeTruthy();
     expect(screen.getAllByText("12").length).toBeGreaterThan(0);
     expect(screen.getByTestId("usage-charts")).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();

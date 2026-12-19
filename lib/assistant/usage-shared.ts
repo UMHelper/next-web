@@ -10,16 +10,46 @@ export type UsagePricing = {
   outputPerMTok: number | null;
 };
 
+export const ASSISTANT_USAGE_TIME_ZONE = "Asia/Macau";
+
 export type AssistantUsageDay = {
   day: string;
+  isPartial: boolean;
   accepted: number;
   completed: number;
   providerErrors: number;
+  clientAborted: number;
+  executionLimit: number;
   denied: number;
   rejected: number;
   inputTokens: number | null;
+  cachedInputTokens: number | null;
   outputTokens: number | null;
+  modelMs: number;
+  steps: number;
+  toolCalls: number;
   estimatedCostUsd: number | null;
+};
+
+export type AssistantUsageHour = {
+  bucket: string;
+  completed: number;
+  providerErrors: number;
+  denied: number;
+  clientAborted: number;
+};
+
+export type AssistantUsageProduct = {
+  uniqueUsers: number;
+  returningUsers: number;
+  threadsTotal: number;
+  threadsMultiRun: number;
+  clientAborted: number;
+  executionLimit: number;
+  durationP50Ms: number | null;
+  durationP95Ms: number | null;
+  cacheHitRate: number | null;
+  providerErrors24h: number;
 };
 
 export type AssistantUsageRecording =
@@ -29,19 +59,26 @@ export type AssistantUsageRecording =
 
 export type AssistantUsageSummary = {
   generatedAt: string;
+  timezone: typeof ASSISTANT_USAGE_TIME_ZONE;
   recording: AssistantUsageRecording;
   limits: { perHour: number; perDay: number };
   current: { chargedTurnsHour: number; chargedTurnsDay: number; denialsToday: number };
   totals: {
-    accepted: number;
+    unfinishedRuns: number;
     completed: number;
     providerErrors: number;
+    clientAborted: number;
+    executionLimit: number;
     denied: number;
     rejected: number;
     inputTokens: number | null;
+    cachedInputTokens: number | null;
     outputTokens: number | null;
+    modelMs: number;
   };
+  product: AssistantUsageProduct;
   daily: AssistantUsageDay[];
+  hourly: AssistantUsageHour[];
   cost: { estimate: true; configured: boolean; currency: "USD" };
   error?: "usage_unavailable" | "usage_schema_missing";
 };

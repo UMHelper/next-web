@@ -2592,17 +2592,25 @@ as $$
   with params as (
     select least(greatest(coalesce(target_days, 14), 1), 90)::integer as days
   ),
+  bounds as (
+    select (clock_timestamp() at time zone 'Asia/Macau')::date as end_day
+  ),
   days as (
     select generate_series(
-      current_date - (p.days - 1),
-      current_date,
+      (select end_day from bounds) - ((select days from params) - 1),
+      (select end_day from bounds),
       interval '1 day'
     )::date as day
-    from params p
+  ),
+  window_start as (
+    select (
+      ((select end_day from bounds) - ((select days from params) - 1))::timestamp
+      at time zone 'Asia/Macau'
+    ) as ts
   ),
   agg as (
     select
-      date_trunc('day', e.occurred_at)::date as day,
+      (e.occurred_at at time zone 'Asia/Macau')::date as day,
       count(*) filter (where e.outcome = 'accepted')::bigint as accepted,
       count(*) filter (where e.outcome = 'completed')::bigint as completed,
       count(*) filter (where e.outcome = 'provider_error')::bigint as provider_errors,
@@ -2618,7 +2626,7 @@ as $$
       sum(e.steps)::bigint as steps,
       sum(e.tool_calls)::bigint as tool_calls
     from public.assistant_usage_events e
-    where e.occurred_at >= (current_date - (select days - 1 from params))
+    where e.occurred_at >= (select ts from window_start)
     group by 1
   )
   select
@@ -2640,6 +2648,127 @@ as $$
   from days d
   left join agg a using (day)
   order by d.day;
+$$;
+
+create or replace function public.assistant_usage_product_stats(target_days integer default 14)
+returns table(
+  unique_users bigint,
+  returning_users bigint,
+  threads_total bigint,
+  threads_multi_run bigint,
+  client_aborted bigint,
+  execution_limit bigint,
+  duration_p50_ms integer,
+  duration_p95_ms integer,
+  input_tokens bigint,
+  cached_input_tokens bigint,
+  provider_errors_24h bigint
+)
+language sql
+security invoker
+set search_path = public
+as $$
+  with params as (
+    select least(greatest(coalesce(target_days, 14), 1), 90)::integer as days
+  ),
+  bounds as (
+    select (clock_timestamp() at time zone 'Asia/Macau')::date as end_day
+  ),
+  window_start as (
+    select (
+      ((select end_day from bounds) - ((select days from params) - 1))::timestamp
+      at time zone 'Asia/Macau'
+    ) as ts
+  ),
+  filtered as (
+    select e.user_hash, e.thread_hash, e.outcome, e.duration_ms, e.input_tokens, e.cached_input_tokens
+    from public.assistant_usage_events e
+    where e.occurred_at >= (select ts from window_start)
+  ),
+  user_counts as (
+    select user_hash, count(*)::bigint as runs
+    from filtered
+    where user_hash is not null
+    group by 1
+  ),
+  thread_counts as (
+    select thread_hash, count(*)::bigint as runs
+    from filtered
+    where thread_hash is not null
+    group by 1
+  ),
+  durations as (
+    select duration_ms
+    from filtered
+    where duration_ms is not null and outcome = 'completed'
+  )
+  select
+    coalesce((select count(*) from user_counts), 0)::bigint,
+    coalesce((select count(*) from user_counts where runs > 1), 0)::bigint,
+    coalesce((select count(*) from thread_counts), 0)::bigint,
+    coalesce((select count(*) from thread_counts where runs > 1), 0)::bigint,
+    coalesce((select count(*) from filtered where outcome = 'client_aborted'), 0)::bigint,
+    coalesce((select count(*) from filtered where outcome = 'execution_limit'), 0)::bigint,
+    (select percentile_cont(0.5) within group (order by duration_ms)::integer from durations),
+    (select percentile_cont(0.95) within group (order by duration_ms)::integer from durations),
+    (select coalesce(sum(input_tokens), 0) from filtered where outcome = 'completed')::bigint,
+    (select coalesce(sum(cached_input_tokens), 0) from filtered where outcome = 'completed')::bigint,
+    (
+      select count(*)::bigint
+      from public.assistant_usage_events e
+      where e.outcome = 'provider_error'
+        and e.occurred_at >= clock_timestamp() - interval '24 hours'
+    );
+$$;
+
+create or replace function public.assistant_usage_hourly(target_hours integer default 48)
+returns table(
+  bucket timestamptz,
+  completed bigint,
+  provider_errors bigint,
+  denied bigint,
+  client_aborted bigint
+)
+language sql
+security invoker
+set search_path = public
+as $$
+  with params as (
+    select least(greatest(coalesce(target_hours, 48), 1), 168)::integer as hours
+  ),
+  window_start as (
+    select clock_timestamp() - make_interval(hours => (select hours from params)) as ts
+  ),
+  buckets as (
+    select generate_series(
+      date_trunc(
+        'hour',
+        (select ts from window_start) at time zone 'Asia/Macau'
+      ),
+      date_trunc('hour', clock_timestamp() at time zone 'Asia/Macau'),
+      interval '1 hour'
+    ) as hour_local
+  ),
+  agg as (
+    select
+      date_trunc('hour', e.occurred_at at time zone 'Asia/Macau') as hour_local,
+      count(*) filter (where e.outcome = 'completed')::bigint as completed,
+      count(*) filter (where e.outcome = 'provider_error')::bigint as provider_errors,
+      count(*) filter (where e.outcome = 'denied_quota')::bigint as denied,
+      count(*) filter (where e.outcome = 'client_aborted')::bigint as client_aborted
+    from public.assistant_usage_events e
+    where e.occurred_at >= (select ts from window_start)
+    group by 1
+  )
+  select
+    (b.hour_local at time zone 'Asia/Macau') as bucket,
+    coalesce(a.completed, 0),
+    coalesce(a.provider_errors, 0),
+    coalesce(a.denied, 0),
+    coalesce(a.client_aborted, 0)
+  from buckets b
+  left join agg a using (hour_local)
+  order by b.hour_local;
 $$;
 
 create or replace function public.prune_assistant_telemetry()
@@ -2670,11 +2799,15 @@ $$;
 revoke all on function public.claim_assistant_turn(text, text, text, text, boolean, integer, integer)
   from public, anon, authenticated;
 revoke all on function public.assistant_usage_daily(integer) from public, anon, authenticated;
+revoke all on function public.assistant_usage_product_stats(integer) from public, anon, authenticated;
+revoke all on function public.assistant_usage_hourly(integer) from public, anon, authenticated;
 revoke all on function public.prune_assistant_telemetry() from public, anon, authenticated;
 
 grant execute on function public.claim_assistant_turn(text, text, text, text, boolean, integer, integer)
   to service_role;
 grant execute on function public.assistant_usage_daily(integer) to service_role;
+grant execute on function public.assistant_usage_product_stats(integer) to service_role;
+grant execute on function public.assistant_usage_hourly(integer) to service_role;
 grant execute on function public.prune_assistant_telemetry() to service_role;
 
 notify pgrst, 'reload schema';
