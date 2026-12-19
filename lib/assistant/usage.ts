@@ -7,6 +7,7 @@ import {
   parseAssistantUsageDays,
   type AssistantUsageDay,
   type AssistantUsageHour,
+  type AssistantUsageLearning,
   type AssistantUsageProduct,
   type AssistantUsageSummary,
   type UsagePricing,
@@ -19,6 +20,7 @@ import supabaseAdmin from "@/lib/supabase/admin";
 export type {
   AssistantUsageDay,
   AssistantUsageHour,
+  AssistantUsageLearning,
   AssistantUsageProduct,
   AssistantUsageSummary,
   AssistantUsageDayWindow,
@@ -94,6 +96,18 @@ type ProductRow = {
   input_tokens: number | string | null;
   cached_input_tokens: number | string | null;
   provider_errors_24h: number | string;
+};
+
+type LearningRow = {
+  first_text_p50_ms: number | string | null;
+  first_text_p95_ms: number | string | null;
+  first_activity_p50_ms: number | string | null;
+  first_activity_p95_ms: number | string | null;
+  completed_no_text: number | string;
+  replay_runs: number | string;
+  continuation_runs: number | string;
+  tool_run_counts: Record<string, number> | null;
+  outcome_totals: Record<string, number> | null;
 };
 
 type HourlyRow = {
@@ -238,6 +252,22 @@ async function headCount(
 
 const emptyProduct = (): AssistantUsageProduct => toProduct(null);
 
+function toLearning(row: LearningRow | null): AssistantUsageLearning {
+  return {
+    firstTextP50Ms: nullableInt(row?.first_text_p50_ms),
+    firstTextP95Ms: nullableInt(row?.first_text_p95_ms),
+    firstActivityP50Ms: nullableInt(row?.first_activity_p50_ms),
+    firstActivityP95Ms: nullableInt(row?.first_activity_p95_ms),
+    completedNoText: count(row?.completed_no_text),
+    replayRuns: count(row?.replay_runs),
+    continuationRuns: count(row?.continuation_runs),
+    toolRunCounts: row?.tool_run_counts ?? {},
+    outcomeTotals: row?.outcome_totals ?? {},
+  };
+}
+
+const emptyLearning = (): AssistantUsageLearning => toLearning(null);
+
 /** Aggregates only. No user hash, thread hash, prompt, or reply leaves this module. */
 export async function readAssistantUsageSummary(
   now: Date = new Date(),
@@ -281,11 +311,13 @@ export async function readAssistantUsageSummary(
 
   let rows: DailyRow[] = [];
   let productRow: ProductRow | null = null;
+  let learningRow: LearningRow | null = null;
   let hourlyRows: HourlyRow[] = [];
 
-  const [dailyResult, productResult, hourlyResult] = await Promise.all([
+  const [dailyResult, productResult, learningResult, hourlyResult] = await Promise.all([
     supabaseAdmin.rpc("assistant_usage_daily", { target_days: dayWindow }),
     supabaseAdmin.rpc("assistant_usage_product_stats", { target_days: dayWindow }),
+    supabaseAdmin.rpc("assistant_usage_learning_stats", { target_days: dayWindow }),
     supabaseAdmin.rpc("assistant_usage_hourly", { target_hours: 48 }),
   ]);
 
@@ -301,6 +333,12 @@ export async function readAssistantUsageSummary(
     productRow = productResult.data[0] as ProductRow;
   }
 
+  if (learningResult.error) {
+    usageError = recordUsageReadFailure(learningResult.error, usageError);
+  } else if (Array.isArray(learningResult.data) && learningResult.data[0]) {
+    learningRow = learningResult.data[0] as LearningRow;
+  }
+
   if (hourlyResult.error) {
     usageError = recordUsageReadFailure(hourlyResult.error, usageError);
   } else {
@@ -309,6 +347,7 @@ export async function readAssistantUsageSummary(
 
   const daily = rows.map((row) => toDay(row, pricing, macauToday));
   const product = productRow ? toProduct(productRow) : emptyProduct();
+  const learning = learningRow ? toLearning(learningRow) : emptyLearning();
   const hourly = hourlyRows.map(toHourly);
 
   return {
@@ -331,6 +370,7 @@ export async function readAssistantUsageSummary(
       modelMs: sumNumeric(rows, "model_ms"),
     },
     product,
+    learning,
     daily,
     hourly,
     cost: { estimate: true, configured, currency: "USD" },

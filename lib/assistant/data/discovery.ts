@@ -12,6 +12,7 @@ import {
 import { McpToolError } from "@/lib/mcp/errors";
 import supabaseServer from "@/lib/supabase/server";
 
+import { readEquivalentPrefixPrimaries, resolveExcludeCodesToPrimaries } from "./equivalent-prefix";
 import { sanitizeSearchTerm } from "./search-catalog";
 
 export const MAX_POOL_COURSES = 150;
@@ -19,7 +20,9 @@ export const IN_CHUNK = 200;
 export const MAX_CATALOG_TOPIC_SCAN = 600;
 export const MAX_OFFER_ROWS = 8000;
 
-export type SupabaseLike = Pick<typeof supabaseServer, "from">;
+import type { SupabaseLike } from "./equivalent-prefix";
+
+export type { SupabaseLike } from "./equivalent-prefix";
 
 const CATALOG_COLUMNS_BASE =
   "New_code,courseTitleEng,courseTitleChi,Offering_Unit,Offering_Department,Credits,courseType,suggestedYearOfStudy,equivalent_codes";
@@ -136,11 +139,25 @@ function collectLookupCodes(courses: PoolCourse[]): string[] {
   return [...codes];
 }
 
-function applyCatalogFilters(builder: any, scope: DiscoveryScope): any {
+export type DiscoveryCatalogScope = DiscoveryScope & {
+  equivalentPrefixPrimaries?: string[];
+  excludePrimaryCodes?: string[];
+};
+
+function applyCatalogFilters(builder: any, scope: DiscoveryCatalogScope): any {
   let next = builder.eq("Is_Offered", 1);
 
   if (scope.courseType) next = next.eq("courseType", scope.courseType);
-  if (scope.codePrefix) next = next.ilike("New_code", `${scope.codePrefix}%`);
+  if (scope.codePrefix) {
+    const prefix = scope.codePrefix;
+    const extras = scope.equivalentPrefixPrimaries ?? [];
+    if (extras.length === 0) {
+      next = next.ilike("New_code", `${prefix}%`);
+    } else {
+      const quoted = extras.map((code) => `"${code}"`).join(",");
+      next = next.or(`New_code.ilike.${prefix}%,New_code.in.(${quoted})`);
+    }
+  }
   if (scope.faculty) next = next.eq("Offering_Unit", scope.faculty);
   if (scope.department) next = next.eq("Offering_Department", scope.department);
   if (scope.maxSuggestedYear !== undefined) {
@@ -153,11 +170,72 @@ function applyCatalogFilters(builder: any, scope: DiscoveryScope): any {
     const orFilter = buildTopicOr(scope.topics);
     if (orFilter) next = next.or(orFilter);
   }
-  if (scope.excludeCodes?.length) {
+  if (scope.excludePrimaryCodes?.length) {
+    const quoted = scope.excludePrimaryCodes.map((code) => `"${code}"`).join(",");
+    next = next.not("New_code", "in", `(${quoted})`);
+  } else if (scope.excludeCodes?.length) {
     const quoted = scope.excludeCodes.map((code) => `"${code}"`).join(",");
     next = next.not("New_code", "in", `(${quoted})`);
   }
 
+  return next;
+}
+
+function mergePoolInstructorRows(
+  rows: PoolInstructorRow[],
+  courses: PoolCourse[],
+): { instructorRows: PoolInstructorRow[]; pwcRemap: Map<number, number> } {
+  const codeToPrimary = buildCodeToPrimary(courses);
+  const byInstructor = new Map<string, PoolInstructorRow[]>();
+
+  for (const row of rows) {
+    const primary = codeToPrimary.get(row.courseCode) ?? row.courseCode;
+    const key = `${primary}\0${row.instructor}`;
+    const bucket = byInstructor.get(key) ?? [];
+    bucket.push(row);
+    byInstructor.set(key, bucket);
+  }
+
+  const instructorRows: PoolInstructorRow[] = [];
+  const pwcRemap = new Map<number, number>();
+
+  for (const bucket of byInstructor.values()) {
+    const best = [...bucket].sort((left, right) => {
+      const byReviews = right.reviews - left.reviews;
+      if (byReviews !== 0) return byReviews;
+      return right.pwcId - left.pwcId;
+    })[0]!;
+    const primary = codeToPrimary.get(best.courseCode) ?? best.courseCode;
+    for (const row of bucket) {
+      pwcRemap.set(row.pwcId, best.pwcId);
+    }
+    instructorRows.push({ ...best, courseCode: primary });
+  }
+
+  return { instructorRows, pwcRemap };
+}
+
+function remapOfferPwcIds(offers: PoolOffer[], pwcRemap: Map<number, number>): PoolOffer[] {
+  if (pwcRemap.size === 0) return offers;
+  return offers.map((offer) => {
+    const mapped = pwcRemap.get(offer.pwcId);
+    return mapped !== undefined && mapped !== offer.pwcId ? { ...offer, pwcId: mapped } : offer;
+  });
+}
+
+async function catalogScopeForLoad(
+  scope: DiscoveryScope,
+  signal: AbortSignal,
+  client: SupabaseLike,
+): Promise<DiscoveryCatalogScope> {
+  const next: DiscoveryCatalogScope = { ...scope };
+  if (scope.codePrefix) {
+    next.equivalentPrefixPrimaries = await readEquivalentPrefixPrimaries(scope.codePrefix, signal, client);
+  }
+  if (scope.excludeCodes?.length) {
+    next.excludePrimaryCodes = await resolveExcludeCodesToPrimaries(scope.excludeCodes, signal, client);
+    next.excludeCodes = undefined;
+  }
   return next;
 }
 
@@ -209,7 +287,7 @@ function projectOffer(row: Record<string, unknown>): PoolOffer | null {
 }
 
 async function readCatalogPage(
-  scope: DiscoveryScope,
+  scope: DiscoveryCatalogScope,
   signal: AbortSignal,
   client: SupabaseLike,
   range: { from: number; to: number },
@@ -233,7 +311,7 @@ async function readCatalogPage(
 }
 
 async function readCatalog(
-  scope: DiscoveryScope,
+  scope: DiscoveryCatalogScope,
   signal: AbortSignal,
   client: SupabaseLike,
 ): Promise<{
@@ -400,8 +478,10 @@ export async function loadSectionPoolForCodes(
     .filter((course): course is PoolCourse => course !== null);
   if (courses.length === 0) return { pool: emptyPool, primaryByCode };
 
-  const instructorRows = await readInstructorRows(courses, signal, client);
-  const offers = await readOffers([...new Set(instructorRows.map((row) => row.pwcId))], term, signal, client);
+  const rawInstructorRows = await readInstructorRows(courses, signal, client);
+  const { instructorRows, pwcRemap } = mergePoolInstructorRows(rawInstructorRows, courses);
+  const rawOffers = await readOffers([...new Set(rawInstructorRows.map((row) => row.pwcId))], term, signal, client);
+  const offers = remapOfferPwcIds(rawOffers, pwcRemap);
 
   return {
     pool: {
@@ -431,19 +511,20 @@ export async function loadDiscoveryPool(
   signal: AbortSignal,
   client: SupabaseLike = supabaseServer,
 ): Promise<DiscoveryPool> {
+  const catalogScope = await catalogScopeForLoad(scope, signal, client);
   let excludedCodesMatched = 0;
   if (scope.excludeCodes?.length) {
     const { courses: withoutExcludeApplied } = await readCatalog(
-      { ...scope, excludeCodes: undefined },
+      { ...catalogScope, excludePrimaryCodes: undefined, excludeCodes: undefined },
       signal,
       client,
     );
-    const excludeSet = new Set(scope.excludeCodes);
+    const excludeSet = new Set(catalogScope.excludePrimaryCodes ?? scope.excludeCodes);
     excludedCodesMatched = withoutExcludeApplied.filter((course) => excludeSet.has(course.courseCode)).length;
   }
 
   const { courses, totalMatchingCourses, truncated, topicFallback, topicTier } = await readCatalog(
-    scope,
+    catalogScope,
     signal,
     client,
   );
@@ -462,9 +543,10 @@ export async function loadDiscoveryPool(
     };
   }
 
-  const instructorRows = await readInstructorRows(courses, signal, client);
-  const pwcIds = [...new Set(instructorRows.map((row) => row.pwcId))];
-  const offersBefore = await readOffers(pwcIds, term, signal, client);
+  const rawInstructorRows = await readInstructorRows(courses, signal, client);
+  const { instructorRows, pwcRemap } = mergePoolInstructorRows(rawInstructorRows, courses);
+  const pwcIds = [...new Set(rawInstructorRows.map((row) => row.pwcId))];
+  const offersBefore = remapOfferPwcIds(await readOffers(pwcIds, term, signal, client), pwcRemap);
   const offersTruncated = offersBefore.length >= MAX_OFFER_ROWS;
 
   return {

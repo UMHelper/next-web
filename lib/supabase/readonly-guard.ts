@@ -11,6 +11,7 @@ export const READONLY_RPC_ALLOWLIST: ReadonlySet<string> = new Set([
   "assistant_usage_daily",
   "assistant_usage_product_stats",
   "assistant_usage_hourly",
+  "assistant_usage_learning_stats",
   "get_comment_list",
   "get_comment_page",
   "get_comment_page_v2",

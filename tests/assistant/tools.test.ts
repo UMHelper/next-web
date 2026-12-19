@@ -23,8 +23,14 @@ vi.mock("@/lib/assistant/data/reviews", () => ({ countCourseReviews: data.countC
 vi.mock("@/lib/mcp/data/get-course", () => ({ getCourse: data.getCourse }));
 vi.mock("@/lib/mcp/data/get-course-reviews", () => ({ getCourseReviews: data.getCourseReviews }));
 vi.mock("@/lib/mcp/data/get-course-sections", () => ({ getCourseSections: data.getCourseSections }));
+vi.mock("@/lib/assistant/course-bind-context", () => ({
+  buildCourseToolBindContext: vi.fn(async (slot: { pageCourseCode?: string }) => ({
+    pageCourseCode: slot.pageCourseCode,
+  })),
+  recordCourseToolResult: vi.fn(),
+}));
 
-import { NOT_AVAILABLE_ON_SITE, RATING_SCALE_NOTE } from "@/lib/assistant/academic-facts";
+import { NOT_AVAILABLE_ON_SITE } from "@/lib/assistant/academic-facts";
 import { COURSE_REFERENT_DESCRIPTION, type CourseReferentSlot } from "@/lib/assistant/course-referent";
 import { getInstructorToolInputSchema } from "@/lib/assistant/tool-schemas";
 import { ASSISTANT_SERVER_TOOL_NAMES, createAssistantTools } from "@/lib/assistant/tools";
@@ -52,7 +58,7 @@ describe("assistant server tools", () => {
 
   it("describes present_response as a receipt-backed card request", () => {
     const tool = createAssistantTools().find((entry) => entry.name === "present_response");
-    expect(tool?.description).toContain("receipt reports readiness");
+    expect(tool?.description).toMatch(/Receipt status codes/i);
     expect(tool?.description).toContain("catalog browse");
     expect(tool?.description).toContain("recommendations");
   });
@@ -201,7 +207,7 @@ describe("assistant server tools", () => {
     expect(JSON.stringify(output)).not.toContain('"id"');
   });
 
-  it("get_course returns ratingScale, sampleSize and notAvailableOnSite to the model", async () => {
+  it("get_course returns sampleSize and notAvailableOnSite to the model", async () => {
     data.getCourse.mockResolvedValue({
       course: {
         courseCode: "ACCT1000",
@@ -242,10 +248,10 @@ describe("assistant server tools", () => {
     const output = await call("get_course", { code: "ACCT1000" });
 
     expect(output).toMatchObject({
-      ratingScale: RATING_SCALE_NOTE,
       notAvailableOnSite: [...NOT_AVAILABLE_ON_SITE],
       instructors: [{ name: "CHAN TAI MAN", sampleSize: "adequate" }],
     });
+    expect((output as { ratingScale?: unknown }).ratingScale).toBeUndefined();
   });
 
   it("rejects a course search without any term or filter", async () => {
@@ -452,7 +458,10 @@ describe("assistant server tools", () => {
       courseUrl: COURSE_URL,
       sections: [],
     });
-    const slot: CourseReferentSlot = { current: { kind: "explicit", courseCode: "APAC2000" } };
+    const slot: CourseReferentSlot = {
+      current: { kind: "explicit", courseCode: "APAC2000" },
+      pageCourseCode: "CISC3014",
+    };
 
     await call("get_course_sections", { code: "CISC3014", instructor: "CHAN TAI MAN" }, slot);
 

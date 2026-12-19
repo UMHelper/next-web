@@ -223,3 +223,13 @@
     -webkit-text-fill-color: currentColor;
   }
 }
+
+/* Docked assistant reserves space with body margin-inline-end. Radix scroll-lock
+   copies that margin into padding-right and shrinks the page when a dialog opens. */
+@media (min-width: 768px) {
+  html[data-assistant-open] body[data-scroll-locked] {
+    padding-right: 0 !important;
+    margin-right: var(--assistant-width, 450px) !important;
+    margin-inline-end: var(--assistant-width, 450px) !important;
+  }
+}

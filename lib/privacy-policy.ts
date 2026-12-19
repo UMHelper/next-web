@@ -4,7 +4,7 @@ export const privacyPolicy: Record<LegalLanguage, LegalContent> = {
     zh: {
         title: '隱私政策',
         updatedLabel: '最後更新日期：',
-        updatedDate: '2026-10-24',
+        updatedDate: '2026-12-19',
         intro:
             '歡迎使用 What2Reg @ UM 澳大選咩課（以下簡稱「本網站」）。我們重視您的私隱，並承諾以透明、負責任的方式處理個人資料。本隱私政策說明我們如何收集、使用、保存及保護您的資訊。當您使用本網站或 What2Reg@UM iOS 應用程式，即表示您確認已閱讀本隱私政策。',
         sections: [
@@ -52,7 +52,8 @@ export const privacyPolicy: Record<LegalLanguage, LegalContent> = {
                     'Google Tag Manager / Google Analytics：流量分析。',
                     'Google AdSense：廣告投放；Google 可能依其私隱政策使用 Cookie 及裝置資訊。',
                     'Google Forms：意見回饋及問題回報。',
-                    'DeepSeek：AI 選課助手（試點）的對話處理。您在助手中輸入的內容及目前課表方案的摘要會傳送至 DeepSeek（中國內地）處理；本網站不保存對話內容。',
+                    'DeepSeek：AI 選課助手（試點）的對話處理。您在助手中輸入的內容及目前課表方案的摘要會傳送至 DeepSeek（中國內地）處理；一般情況下本網站不保存對話內容。',
+                    'AI 選課助手（試點）使用情況：我們會記錄不含對話文字的營運與產品指標（例如結果類型、所用工具名稱、延遲及用量），保留約 90 天，用於維護服務與改善助手。若您主動使用「回報問題」並勾選送出對話，我們會在取得同意後保存該次對話摘要用於調查，同樣保留約 90 天。',
                 ],
             },
             {
@@ -64,7 +65,7 @@ export const privacyPolicy: Record<LegalLanguage, LegalContent> = {
             {
                 heading: '7. 資料保留與安全',
                 paragraphs: [
-                    '我們只會在達成收集目的所需期間內保留個人資料，並採取合理措施防止資料遺失、濫用或未經授權存取。惟請注意，任何互聯網傳輸方式均無法保證百分之百安全。',
+                    '我們只會在達成收集目的所需期間內保留個人資料，並採取合理措施防止資料遺失、濫用或未經授權存取。AI 助手的不含對話文字的用量紀錄及您同意提交的問題回報，一般保留約 90 天。惟請注意，任何互聯網傳輸方式均無法保證百分之百安全。',
                 ],
             },
             {
@@ -94,7 +95,7 @@ export const privacyPolicy: Record<LegalLanguage, LegalContent> = {
     en: {
         title: 'Privacy Policy',
         updatedLabel: 'Last updated: ',
-        updatedDate: '2026-10-24',
+        updatedDate: '2026-12-19',
         intro:
             'Welcome to What2Reg @ UM 澳大選咩課 ("the Website"). We value your privacy and are committed to handling personal data in a transparent and responsible manner. This Privacy Policy explains how we collect, use, store and protect your information. By using the Website or the What2Reg@UM iOS app, you acknowledge that you have read this Privacy Policy.',
         sections: [
@@ -142,7 +143,8 @@ export const privacyPolicy: Record<LegalLanguage, LegalContent> = {
                     'Google Tag Manager / Google Analytics: traffic analysis.',
                     'Google AdSense: advertising; Google may use cookies and device information under its own privacy policy.',
                     'Google Forms: feedback and problem reports.',
-                    'DeepSeek: processing for the AI course assistant (pilot). What you type into the assistant, together with a summary of your active timetable plan, is sent to DeepSeek (Mainland China) for processing; the Website does not store conversation content.',
+                    'DeepSeek: processing for the AI course assistant (pilot). What you type into the assistant, together with a summary of your active timetable plan, is sent to DeepSeek (Mainland China) for processing; the Website does not store conversation content by default.',
+                    'AI course assistant (pilot) usage: we record content-free operational and product metadata (for example outcome class, tool names used, latency and token usage) for about 90 days to run the service and improve the assistant. If you use Report a problem and opt in to sending the chat, we store that conversation snapshot for investigation for about 90 days with your consent.',
                 ],
             },
             {
@@ -154,7 +156,7 @@ export const privacyPolicy: Record<LegalLanguage, LegalContent> = {
             {
                 heading: '7. Data Retention and Security',
                 paragraphs: [
-                    'We will retain personal data only for as long as necessary to fulfil the purposes for which it was collected, and we take reasonable measures to prevent loss, misuse or unauthorised access. Please note, however, that no method of transmission over the Internet is 100% secure.',
+                    'We will retain personal data only for as long as necessary to fulfil the purposes for which it was collected, and we take reasonable measures to prevent loss, misuse or unauthorised access. Content-free assistant usage records and problem reports you choose to submit are generally kept for about 90 days. Please note, however, that no method of transmission over the Internet is 100% secure.',
                 ],
             },
             {

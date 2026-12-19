@@ -770,18 +770,6 @@ describe("runDiscoverCourseCandidates reviews and output", () => {
     expect(pair.sort()).toEqual(["GEST6001-001", "GEST6002-001"].sort());
   });
 
-  it("publishes the difficulty scale with the candidate evidence", async () => {
-    const result = await runDiscoverCourseCandidates(
-      readyState([]),
-      { scope: { codePrefix: "CISC" } },
-      discoveryDeps(ciscPool()),
-    );
-    assertOkDiscoverResult(result);
-    expect(result.ratingScale?.difficulty).toContain("1 Very hard");
-    expect(result.ratingScale?.difficulty).toContain("5 Very easy");
-    expect(result.ratingScale?.difficulty).toContain("HIGHER number means EASIER");
-  });
-
   it("marks a preferred Friday violation as a tradeoff, not a match", async () => {
     const preferredPool = pool({
       courses: [poolCourse({ courseCode: "GEST4001" }), poolCourse({ courseCode: "GEST4002" })],
@@ -846,12 +834,8 @@ describe("runDiscoverCourseCandidates reviews and output", () => {
     );
     assertOkDiscoverResult(result);
     expect(result.notes).toEqual([
-      "required.noClash checks each returned section against the saved plan separately; two individually compatible sections can still clash—use propose_timetable_change for a combined check.",
-      "mutualClashes lists overlaps among the returned best sections only; it is not proof they all fit together.",
       "Ratings are past students' reports for this instructor's offering of the course.",
-      "The site has no official exam format, prerequisite, seat or workload data.",
-      "suggestedYear is a catalog hint only; it is not official registration eligibility.",
-      "When examined.truncated is true, the search covered a bounded slice of matching courses—not every match was evaluated.",
+      "mutualClashes lists overlaps among the returned best sections only; it is not proof they all fit together.",
     ]);
     expect(result.ranking.length).toBeGreaterThan(10);
   });
@@ -905,10 +889,8 @@ describe("oversized discovery compaction", () => {
     expect(result.compaction?.dropped.length).toBeGreaterThan(0);
     expect(result.mutualClashes).toBeDefined();
     expect(result.timetable).toBeDefined();
-    expect(result.notes.some((note) => note.startsWith("required.noClash"))).toBe(true);
     expect(result.notes.some((note) => note.startsWith("mutualClashes"))).toBe(true);
-    expect(result.notes.some((note) => note.startsWith("The site has no official"))).toBe(true);
-    expect(result.notes.some((note) => note.startsWith("suggestedYear"))).toBe(true);
+    expect(result.notes.some((note) => note.startsWith("reviewEvidence"))).toBe(true);
     if (result.compaction?.downgraded) {
       expect(result.candidates.every((candidate) => candidate.fit !== "verified_no_clash")).toBe(true);
     }

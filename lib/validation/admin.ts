@@ -21,6 +21,15 @@ export const adminGrantSchema = z.object({
     }),
 });
 
+export const assistantReportUpdateSchema = z
+  .object({
+    status: z.enum(["open", "resolved", "dismissed"]).optional(),
+    admin_note: z.string().max(4_000).nullable().optional(),
+  })
+  .refine((value) => value.status !== undefined || value.admin_note !== undefined, {
+    message: "No fields to update",
+  });
+
 export const reportUpdateSchema = z
   .object({
     status: z.enum(["open", "resolved", "dismissed"]).optional(),

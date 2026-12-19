@@ -23,9 +23,23 @@ export type CourseReferent =
       reason: "no_page_course" | "missing_ordinal" | "no_prior_course" | "multiple";
       ask: string;
     }
-  | { kind: "multiple"; explicitCodes: string[]; pageCourseCode?: string };
+  | { kind: "multiple"; explicitCodes: string[]; pageCourseCode?: string; companionCourseCode?: string };
 
-export type CourseReferentSlot = { current: CourseReferent; clarified?: boolean };
+export type CourseToolBindContext = {
+  canonicalCode?: (code: string) => string;
+  pageCourseCode?: string;
+  codesFromTurn?: ReadonlySet<string>;
+};
+
+export type CourseReferentSlot = {
+  current: CourseReferent;
+  clarified?: boolean;
+  pageCourseCode?: string;
+  codesFromTurn?: Set<string>;
+  aliasCache?: Map<string, string>;
+  page?: PageContext;
+  latestUserText?: string;
+};
 
 export type VisibleResultSet = {
   resultSetId: string;
@@ -40,6 +54,7 @@ export type CourseToolBinding =
 const THIS_COURSE =
   /\bthis course\b|\bthe course on this page\b|这门课|這門課|这门课程|這門課程|这个课程|這個課程/i;
 const COMPARE_THIS_WITH = /\bcompare this with\b/i;
+const COMPARISON_CUE = /\bcompare\b|\bvs\.?\b|\bversus\b/i;
 const ANAPHORA = /\bthat course\b|\bthe one we discussed\b|\bits\b|\bit\b|那门课|那門課|它的/i;
 
 const ENGLISH_ORDINAL_GATE = /\b(course|one|result|option|recommendation|choice|pick)s?\b/i;
@@ -68,7 +83,7 @@ const COURSE_TOOL_NAMES = new Set([
 ]);
 
 type ContextEntry = { description: string; value: string };
-type RunMessage = {
+export type RunMessage = {
   role: string;
   content?: unknown;
   toolCalls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }>;
@@ -80,7 +95,7 @@ export type ReferentRunInput = {
   messages: RunMessage[];
 };
 
-function explicitCodes(text: string): string[] {
+export function explicitCodes(text: string): string[] {
   return text.toUpperCase().match(/[A-Z]{4}\d{4}/g) ?? [];
 }
 
@@ -107,7 +122,7 @@ function findOrdinals(text: string): number[] {
   return hits;
 }
 
-function pageCourseFromContext(page: PageContext): string | undefined {
+export function pageCourseFromContext(page: PageContext): string | undefined {
   if (page.page === "course" || page.page === "course_reviews" || page.page === "review_form") {
     return page.courseCode;
   }
@@ -145,11 +160,23 @@ export function resolveCourseReferent(input: {
   const pageCourse = pageCourseFromContext(input.page);
   const compareThisWithOnPage = hasCompareThisWith && pageCourse !== undefined;
 
-  const otherCue = hasThisCourse || hasAnaphora || ordinals.length > 0 || wantsLast || compareThisWithOnPage;
+  const comparisonMessage = COMPARISON_CUE.test(text) || compareThisWithOnPage;
+  const otherCue =
+    hasThisCourse ||
+    (hasAnaphora && (codes.length !== 1 || comparisonMessage)) ||
+    ordinals.length > 0 ||
+    wantsLast ||
+    compareThisWithOnPage;
 
   if (codes.length > 1 || (codes.length === 1 && otherCue)) {
     if ((hasThisCourse && pageCourse) || compareThisWithOnPage) {
       return { kind: "multiple", explicitCodes: codes, pageCourseCode: pageCourse };
+    }
+    if (comparisonMessage && codes.length === 1) {
+      const lastPrior = input.priorCourseCodes.at(-1);
+      if (hasAnaphora && lastPrior) {
+        return { kind: "multiple", explicitCodes: codes, companionCourseCode: lastPrior };
+      }
     }
     return { kind: "multiple", explicitCodes: codes };
   }
@@ -230,6 +257,9 @@ export function resolveCourseReferent(input: {
     if (lastPrior) {
       return { kind: "conversation", courseCode: lastPrior };
     }
+    if (pageCourse) {
+      return { kind: "page", courseCode: pageCourse };
+    }
     return {
       kind: "ambiguous",
       reason: "no_prior_course",
@@ -240,7 +270,7 @@ export function resolveCourseReferent(input: {
   return { kind: "none" };
 }
 
-function textOf(content: unknown): string {
+export function textOf(content: unknown): string {
   if (typeof content === "string") return content;
   if (Array.isArray(content)) {
     return content
@@ -255,7 +285,7 @@ function textOf(content: unknown): string {
   return "";
 }
 
-function parsePageContext(value: string): PageContext {
+export function parsePageContext(value: string): PageContext {
   try {
     const parsed: unknown = JSON.parse(value);
     if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
@@ -478,10 +508,98 @@ export function courseReferentFromRun(input: ReferentRunInput): CourseReferent {
   });
 }
 
+function canonical(bind: CourseToolBindContext | undefined, code: string): string {
+  const upper = code.trim().toUpperCase();
+  return bind?.canonicalCode?.(upper) ?? upper;
+}
+
+function sameCourse(bind: CourseToolBindContext | undefined, left: string, right: string): boolean {
+  return canonical(bind, left) === canonical(bind, right);
+}
+
+function isAllowedMultipleCode(bind: CourseToolBindContext | undefined, referent: Extract<CourseReferent, { kind: "multiple" }>, code: string): boolean {
+  const allowedRaw = [...referent.explicitCodes];
+  if (referent.pageCourseCode) allowedRaw.push(referent.pageCourseCode);
+  if (referent.companionCourseCode) allowedRaw.push(referent.companionCourseCode);
+  for (const allowed of allowedRaw) {
+    if (sameCourse(bind, allowed, code)) return true;
+  }
+  if (bind?.codesFromTurn) {
+    for (const returned of bind.codesFromTurn) {
+      if (sameCourse(bind, returned, code)) return true;
+    }
+  }
+  return false;
+}
+
+export function seedAliasCacheFromToolPayload(
+  content: string,
+  codesFromTurn?: Set<string>,
+  aliasCache?: Map<string, string>,
+): void {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(content);
+  } catch {
+    return;
+  }
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return;
+  const record = raw as Record<string, unknown>;
+
+  const register = (primary: string, aka: unknown) => {
+    const upperPrimary = primary.trim().toUpperCase();
+    if (!/[A-Z]{4}\d{4}/.test(upperPrimary)) return;
+    aliasCache?.set(upperPrimary, upperPrimary);
+    codesFromTurn?.add(upperPrimary);
+    if (Array.isArray(aka)) {
+      for (const entry of aka) {
+        if (typeof entry !== "string") continue;
+        const alias = entry.trim().toUpperCase();
+        if (!alias) continue;
+        aliasCache?.set(alias, upperPrimary);
+        codesFromTurn?.add(alias);
+      }
+    }
+  };
+
+  const nested = record.course;
+  if (nested !== null && typeof nested === "object" && !Array.isArray(nested)) {
+    const course = nested as { courseCode?: unknown; aka?: unknown };
+    if (typeof course.courseCode === "string") {
+      register(course.courseCode, course.aka);
+    }
+  }
+  if (typeof record.courseCode === "string") {
+    register(record.courseCode, record.aka);
+  }
+
+  const candidates = record.candidates;
+  if (Array.isArray(candidates)) {
+    for (const entry of candidates) {
+      if (entry === null || typeof entry !== "object" || Array.isArray(entry)) continue;
+      const row = entry as { courseCode?: unknown; aka?: unknown };
+      if (typeof row.courseCode === "string") {
+        register(row.courseCode, row.aka);
+      }
+    }
+  }
+
+  if (record.type === "course" && Array.isArray(record.results)) {
+    for (const entry of record.results) {
+      if (entry === null || typeof entry !== "object" || Array.isArray(entry)) continue;
+      const row = entry as { courseCode?: unknown; aka?: unknown };
+      if (typeof row.courseCode === "string") {
+        register(row.courseCode, row.aka);
+      }
+    }
+  }
+}
+
 export function bindCourseToolArgs(
   referent: CourseReferent,
   toolName: string,
   args: unknown,
+  bind: CourseToolBindContext = {},
 ): CourseToolBinding {
   if (!COURSE_TOOL_NAMES.has(toolName)) {
     return { action: "passthrough", args };
@@ -495,8 +613,6 @@ export function bindCourseToolArgs(
   }
 
   if (referent.kind === "multiple") {
-    const allowed = new Set(referent.explicitCodes);
-    if (referent.pageCourseCode) allowed.add(referent.pageCourseCode);
     if (
       args !== null &&
       typeof args === "object" &&
@@ -504,7 +620,7 @@ export function bindCourseToolArgs(
       typeof (args as { code?: unknown }).code === "string"
     ) {
       const code = (args as { code: string }).code.trim().toUpperCase();
-      if (!allowed.has(code)) {
+      if (!isAllowedMultipleCode(bind, referent, code)) {
         return {
           action: "clarify",
           result: { status: "needs_clarification", ask: "Which course do you mean?" },
@@ -534,9 +650,16 @@ export function bindCourseToolArgs(
     typeof (args as { code?: unknown }).code === "string"
   ) {
     const argCode = (args as { code: string }).code.trim().toUpperCase();
-    if (argCode !== courseCode) {
+    if (sameCourse(bind, argCode, courseCode)) {
+      return { action: "passthrough", args };
+    }
+    if (referent.kind === "explicit" && bind.pageCourseCode && sameCourse(bind, argCode, bind.pageCourseCode)) {
       return { action: "rewrite", args: { ...(args as Record<string, unknown>), code: courseCode } };
     }
+    if (referent.kind === "explicit") {
+      return { action: "passthrough", args };
+    }
+    return { action: "rewrite", args: { ...(args as Record<string, unknown>), code: courseCode } };
   }
 
   return { action: "passthrough", args };

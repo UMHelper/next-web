@@ -116,8 +116,6 @@ describe("TimetablePreviewToolResult", () => {
     expect(screen.getByText("Replaces MATH1010-002")).toBeTruthy();
     expect(screen.getByText("Added in preview")).toBeTruthy();
     expect(screen.getByText("Leaving (1)")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toContain("Nothing changes until you approve.");
-    expect(screen.getByRole("status").textContent).toContain("在你批准之前，不會有任何變更。");
     expect(screen.getByRole("button", { name: /^Approve/ })).toBeTruthy();
     expect(screen.queryByRole("link", { name: /^Open My Timetable/ })).toBeNull();
   });

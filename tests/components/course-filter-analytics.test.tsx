@@ -2,6 +2,14 @@ import React from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@clerk/nextjs", () => ({
+  useAuth: () => ({ isLoaded: true, isSignedIn: true }),
+}));
+
+vi.mock("@/lib/clerk/open-sign-in-modal", () => ({
+  useOpenSignInModal: () => vi.fn(),
+}));
+
 import CourseFilter from "@/components/course-filter";
 import { courseKeysToCount } from "@/lib/count-unique-values";
 

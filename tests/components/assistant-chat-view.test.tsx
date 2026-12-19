@@ -224,6 +224,8 @@ function renderView(overrides: Partial<AssistantChatViewProps> = {}) {
     onSend: vi.fn(),
     onStop: vi.fn(),
     onNewChat: vi.fn(),
+    threadId: "thread-test",
+    pagePath: "/course/TEST1000",
     onClose: vi.fn(),
     onClearAlert: vi.fn(),
     ...overrides,
@@ -250,15 +252,15 @@ describe("AssistantChatView", () => {
     expect(screen.queryByText(/read-only|30 turns/)).toBeNull();
     expect(screen.queryByText("Beta")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Q1" }));
-    expect(props.onSend).toHaveBeenCalledWith("M1");
+    fireEvent.click(screen.getByRole("button", { name: /Q1/ }));
+    expect(props.onSend).toHaveBeenCalledWith("M1", undefined);
   });
 
-  it("falls back to the built-in examples when no suggestions are configured", () => {
+  it("falls back to page-aware starters when no suggestions are configured", () => {
     renderView({ suggestions: [] });
 
-    expect(screen.getByText("Which courses cover accounting?")).toBeTruthy();
-    expect(screen.getByText("What is ACCT1000? How many credits?")).toBeTruthy();
+    expect(screen.getByText(/Is this course worth taking/)).toBeTruthy();
+    expect(screen.getByText(/Compare instructors teaching it/)).toBeTruthy();
   });
 
   it("does not show model reasoning text in the sidebar", () => {
@@ -287,7 +289,7 @@ describe("AssistantChatView", () => {
     expect(screen.queryByText("**3 credits**")).toBeNull();
   });
 
-  it("splits glued sentences so each is findable by getByText", () => {
+  it("renders assistant prose as one markdown block without splitting on periods", () => {
     renderView({
       messages: [
         { id: "u1", role: "user", content: "MATH courses" },
@@ -299,8 +301,7 @@ describe("AssistantChatView", () => {
       ],
     });
 
-    expect(screen.getByText("Here are MATH courses.")).toBeTruthy();
-    expect(screen.getByText("Filtered to offered courses.")).toBeTruthy();
+    expect(screen.getByText("Here are MATH courses.Filtered to offered courses.")).toBeTruthy();
   });
 
   it("renders user and assistant turns with the tool trace and markdown", () => {
@@ -316,6 +317,23 @@ describe("AssistantChatView", () => {
     const link = screen.getByRole("link", { name: "Course reviews" });
     expect(link.getAttribute("href")).toBe("/reviews/ACCT1000");
     expect(screen.getByRole("button", { name: "Copy reply" })).toBeTruthy();
+  });
+
+  it("renders tool-style absolute site links for in-app navigation", () => {
+    renderView({
+      messages: [
+        { id: "u1", role: "user", content: "Link me" },
+        {
+          id: "a1",
+          role: "assistant",
+          content: "Try [ACCT1000](https://umeh.top/course/ACCT1000).",
+        },
+      ],
+    });
+
+    const link = screen.getByRole("link", { name: "ACCT1000" });
+    expect(link.getAttribute("href")).toBe("/course/ACCT1000");
+    expect(link.getAttribute("target")).toBeNull();
   });
 
   it("labels count and course-text tools instead of falling back to Chinese", () => {
@@ -360,7 +378,8 @@ describe("AssistantChatView", () => {
     expect(screen.getByText("Counted reviews")).toBeTruthy();
     expect(screen.getByText("Read learning outcomes")).toBeTruthy();
     expect(screen.getByText("Used custom_tool")).toBeTruthy();
-    expect(screen.queryByText(/已使用/)).toBeNull();
+    expect(screen.getByText("已讀取評價")).toBeTruthy();
+    expect(screen.getByText("已統計評價")).toBeTruthy();
   });
 
   it("renders GFM tables as real tables", () => {
@@ -491,7 +510,7 @@ describe("AssistantChatView", () => {
   it("disables the composer and suggestions until the agent is ready", () => {
     renderView({ isReady: false });
 
-    expect(screen.getByRole("button", { name: "Q1" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: /Q1/ }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true);
   });
 
@@ -520,6 +539,8 @@ describe("AssistantChatView", () => {
         onSend={vi.fn()}
         onStop={vi.fn()}
         onNewChat={vi.fn()}
+        threadId="thread-test"
+        pagePath="/"
         onClose={vi.fn()}
         onClearAlert={vi.fn()}
         panelOpen
@@ -545,6 +566,8 @@ describe("AssistantChatView", () => {
         onSend={vi.fn()}
         onStop={vi.fn()}
         onNewChat={vi.fn()}
+        threadId="thread-test"
+        pagePath="/"
         onClose={vi.fn()}
         onClearAlert={vi.fn()}
         panelOpen
@@ -1317,6 +1340,8 @@ describe("AssistantChatView", () => {
         onSend: vi.fn(),
         onStop: vi.fn(),
         onNewChat: vi.fn(),
+        threadId: "thread-test",
+        pagePath: "/course/APAC1000",
         onClose: vi.fn(),
         onClearAlert: vi.fn(),
         toolRenderer,
@@ -1385,6 +1410,8 @@ describe("AssistantChatView", () => {
         onSend: vi.fn(),
         onStop: vi.fn(),
         onNewChat: vi.fn(),
+        threadId: "thread-test",
+        pagePath: "/course/APAC1000",
         onClose: vi.fn(),
         onClearAlert: vi.fn(),
         toolRenderer,

@@ -33,6 +33,7 @@ vi.mock("@copilotkit/react-core/v2", () => ({
     providerSpy(props);
     return <>{props.children}</>;
   },
+  CopilotChatConfigurationProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
   useAgent: () => ({ agent: { messages: [] } }),
   useAgentContext: (context: unknown) => contextSpy(context),
   useConfigureSuggestions: (config: unknown) => suggestionsSpy(config),
@@ -74,7 +75,7 @@ vi.mock("@/components/assistant/assistant-chat", () => ({
 }));
 
 import AssistantPanel from "@/components/assistant/assistant-panel";
-import { EXAMPLE_QUESTIONS } from "@/lib/assistant/example-questions";
+import { starterSuggestionsForPage } from "@/lib/assistant/starter-prompts";
 import { PAGE_CONTEXT_DESCRIPTION } from "@/lib/assistant/page-context";
 import { PASTED_IMPORT_CONTEXT_DESCRIPTION } from "@/lib/assistant/pasted-import";
 import { TIMETABLE_PREVIEWS_CONTEXT_DESCRIPTION } from "@/lib/assistant/timetable-previews";
@@ -155,9 +156,12 @@ describe("AssistantPanel", () => {
       courseCode: "ACCT1000",
     });
 
+    const expected = starterSuggestionsForPage({ page: "course", courseCode: "ACCT1000" }).map(
+      (starter) => ({ title: starter.title, message: starter.message }),
+    );
     expect(suggestionsSpy.mock.lastCall![0]).toEqual({
       available: "before-first-message",
-      suggestions: EXAMPLE_QUESTIONS.map((question) => ({ title: question, message: question })),
+      suggestions: expected,
     });
   });
 

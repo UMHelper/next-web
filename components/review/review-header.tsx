@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Progress } from "@/components/ui/progress";
+import { AssistantHeaderAsk } from "@/components/assistant/assistant-header-ask";
 import { TimetableScheduleCard } from "@/components/timetable-schedule-card";
 import { getAppConfig } from "@/lib/config/app-config";
 import { shouldShowOfferedBadge } from "@/lib/config/offered-badge";
@@ -100,6 +101,8 @@ export async function ReviewHeader({
               }
             </div>
           </div>
+          <div className="flex flex-col items-stretch gap-3 md:items-end">
+            <AssistantHeaderAsk className="self-end" />
           <Card className='md:w-80 py-4 pb-0 md:m-0 mt-8'>
             <CardContent className="h-full py-4">
               <div className='space-y-2 flex flex-col h-full justify-between'>
@@ -131,6 +134,7 @@ export async function ReviewHeader({
               </div>
             </CardContent>
           </Card>
+          </div>
         </div>
       </div>
     </div>

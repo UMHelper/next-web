@@ -40,6 +40,27 @@ vi.mock("@copilotkit/react-core/v2", () => ({
     ),
 }));
 
+vi.mock("@/components/assistant/assistant-turn-meta", () => ({
+  useAssistantTurnMeta: () => ({ meta: null, setTurnMeta: vi.fn() }),
+}));
+
+vi.mock("@/components/assistant/use-assistant-planner-hint", () => ({
+  useAssistantPlannerHint: () => ({ hasActivePlan: false }),
+}));
+
+vi.mock("@/components/assistant/use-assistant-planner-context", () => ({
+  useAssistantPlannerContext: () => ({
+    hasActivePlan: false,
+    plansThisTerm: [],
+    otherPlansThisTerm: 0,
+    setActivePlan: vi.fn(),
+  }),
+}));
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/",
+}));
+
 vi.mock("@copilotkit/react-core/v2/headless", () => ({
   useAgent: () => ({ agent: mocks.agent, isReady: mocks.isReady }),
   useCopilotKit: () => ({
@@ -60,6 +81,8 @@ function renderChat(overrides: { notice?: string | null; onClose?: () => void } 
       onClose={onClose}
       notice={overrides.notice ?? null}
       onClearNotice={onClearNotice}
+      threadId="thread-test"
+      onResetThread={vi.fn()}
     />,
   );
   return { onClose, onClearNotice };
@@ -118,6 +141,8 @@ describe("AssistantChat", () => {
         onClose={() => {}}
         notice={null}
         onClearNotice={() => {}}
+        threadId="thread-test"
+        onResetThread={vi.fn()}
         initialPrompt="ACCT1000 給分好嗎？"
         autoSend
         onPromptConsumed={onPromptConsumed}
@@ -137,6 +162,8 @@ describe("AssistantChat", () => {
         onClose={() => {}}
         notice={null}
         onClearNotice={() => {}}
+        threadId="thread-test"
+        onResetThread={vi.fn()}
         panelOpen
         initialPrompt="ACCT1000"
         autoSend
@@ -207,7 +234,13 @@ describe("AssistantChat", () => {
 
   it("keeps a page margin for the docked panel on desktop", () => {
     const { unmount } = render(
-      <AssistantChat onClose={() => {}} notice={null} onClearNotice={() => {}} />,
+      <AssistantChat
+        onClose={() => {}}
+        notice={null}
+        onClearNotice={() => {}}
+        threadId="thread-test"
+        onResetThread={vi.fn()}
+      />,
     );
     expect(document.body.style.marginInlineEnd).toBe("var(--assistant-width, 450px)");
 
@@ -222,11 +255,12 @@ describe("AssistantChat", () => {
     expect(document.body.style.overflow).toBe("hidden");
   });
 
-  it("passes configured suggestions to the welcome screen", () => {
-    mocks.suggestions = [{ title: "ACCT1000", message: "What is ACCT1000?", isLoading: false }];
+  it("shows page-aware home starters on the welcome screen", () => {
     renderChat();
 
-    expect(screen.getByRole("button", { name: "ACCT1000" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /Find courses that fit my timetable/ }),
+    ).toBeTruthy();
   });
 
   it("does not send while the agent is not ready", async () => {
@@ -278,7 +312,13 @@ describe("AssistantChat pasted timetable", () => {
   const renderWithImport = () =>
     render(
       <PastedImportProvider>
-        <AssistantChat onClose={vi.fn()} notice={null} onClearNotice={vi.fn()} />
+        <AssistantChat
+          onClose={vi.fn()}
+          notice={null}
+          onClearNotice={vi.fn()}
+          threadId="thread-test"
+          onResetThread={vi.fn()}
+        />
       </PastedImportProvider>,
     );
   const textarea = () => screen.getByLabelText("Ask about courses") as HTMLTextAreaElement;

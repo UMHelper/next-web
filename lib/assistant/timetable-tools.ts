@@ -12,12 +12,15 @@ import {
   previewTimetableParameters,
   runPreviewTimetable,
 } from "@/lib/assistant/timetable-preview";
+import { buildCourseToolBindContext } from "@/lib/assistant/course-bind-context";
 import { bindCourseToolArgs, type CourseReferentSlot } from "@/lib/assistant/course-referent";
 import type { TimetableSlot, TimetableState } from "@/lib/assistant/timetable-context";
 import { resolveCandidate, type LoadSections } from "@/lib/assistant/timetable-candidates";
 import { assistantCourseSectionsOutputSchema } from "@/lib/assistant/assistant-output-schemas";
 import { getCourseSections } from "@/lib/mcp/data/get-course-sections";
 import { getCourseSectionsInputSchema } from "@/lib/mcp/schemas";
+import type { RunTelemetry } from "@/lib/assistant/telemetry";
+import { runWithToolTelemetry } from "@/lib/assistant/tool-telemetry";
 import type { ImportPair, ImportResolution } from "@/lib/timetable/import";
 
 export type { LoadSections } from "@/lib/assistant/timetable-candidates";
@@ -52,23 +55,39 @@ export function createTimetableTools(
   timetable: TimetableSlot,
   referent: CourseReferentSlot,
   deps: TimetableToolDeps = defaultTimetableToolDeps,
+  telemetry?: RunTelemetry,
 ): ReturnType<typeof defineTool>[] {
   return [
     defineTool({
       name: CHECK_PLAN_CONFLICTS_TOOL_NAME,
       description: CHECK_PLAN_CONFLICTS_DESCRIPTION,
       parameters: checkPlanConflictsParameters,
-      execute: async (args) => {
-        const bound = bindCourseToolArgs(referent.current, CHECK_PLAN_CONFLICTS_TOOL_NAME, args);
-        if (bound.action === "clarify") return bound.result;
-        return runCheckPlanConflicts(timetable.current, bound.args, deps);
-      },
+      execute: (args) =>
+        runWithToolTelemetry(telemetry, CHECK_PLAN_CONFLICTS_TOOL_NAME, async () => {
+          const bind = await buildCourseToolBindContext(referent, args);
+          const bound = bindCourseToolArgs(referent.current, CHECK_PLAN_CONFLICTS_TOOL_NAME, args, bind);
+          if (bound.action === "clarify") {
+            if (referent.clarified === true) {
+              return {
+                ...bound.result,
+                terminal: true,
+                note: "Do not call another course tool this turn; wait for the student's answer.",
+              };
+            }
+            referent.clarified = true;
+            return bound.result;
+          }
+          return runCheckPlanConflicts(timetable.current, bound.args, deps);
+        }),
     }),
     defineTool({
       name: PREVIEW_TIMETABLE_TOOL_NAME,
       description: PREVIEW_TIMETABLE_DESCRIPTION,
       parameters: previewTimetableParameters,
-      execute: async (args) => runPreviewTimetable(timetable.current, args, deps, timetable.pasted ?? []),
+      execute: (args) =>
+        runWithToolTelemetry(telemetry, PREVIEW_TIMETABLE_TOOL_NAME, () =>
+          runPreviewTimetable(timetable.current, args, deps, timetable.pasted ?? []),
+        ),
     }),
   ];
 }

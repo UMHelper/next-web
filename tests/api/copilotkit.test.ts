@@ -358,6 +358,41 @@ describe("/api/copilotkit", () => {
     expect(forwarded.headers.get("x-assistant-run-key")).not.toBe("client-key");
   });
 
+  it("parses product telemetry from the run header into RunTelemetry", async () => {
+    const { POST } = await loadRoute();
+    await POST(
+      post("/agent/default/run", runBody([now]), {
+        "x-assistant-product-meta": JSON.stringify({
+          pageKind: "course",
+          entryPoint: "starter",
+          starterId: "course_worth",
+        }),
+      }),
+    );
+
+    const registered = mocks.registerRunContext.mock.calls.at(-1)?.[1] as {
+      telemetry: { pageKind: string | null; entryPoint: string | null; starterId: string | null };
+    };
+    expect(registered.telemetry.pageKind).toBe("course");
+    expect(registered.telemetry.entryPoint).toBe("starter");
+    expect(registered.telemetry.starterId).toBe("course_worth");
+  });
+
+  it("leaves product telemetry null when the header is absent or invalid", async () => {
+    const { POST } = await loadRoute();
+    await POST(post("/agent/default/run", runBody([now])));
+    let registered = mocks.registerRunContext.mock.calls.at(-1)?.[1] as {
+      telemetry: { pageKind: string | null; entryPoint: string | null; starterId: string | null };
+    };
+    expect(registered.telemetry.pageKind).toBeNull();
+    expect(registered.telemetry.entryPoint).toBeNull();
+    expect(registered.telemetry.starterId).toBeNull();
+
+    await POST(post("/agent/default/run", runBody([now]), { "x-assistant-product-meta": "{bad" }));
+    registered = mocks.registerRunContext.mock.calls.at(-1)?.[1] as typeof registered;
+    expect(registered.telemetry.pageKind).toBeNull();
+  });
+
   it("forwards a trimmed conversation and logs the charged run", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
     mocks.resolveAssistantConfig.mockResolvedValue({ ...BASE_CONFIG, historyTurns: 1 });

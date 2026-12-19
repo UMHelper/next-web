@@ -424,15 +424,18 @@ const usage = {
 
 let toolCallCount = 0;
 let searchCallCount = 0;
+let textMessageCount = 0;
 let inflightRunPosts = 0;
 
 function streamFor(step: Step): LanguageModelV3StreamPart[] {
   if ("text" in step) {
+    // CopilotKit treats a reused stream id as the same assistant message.
+    const id = `t-${++textMessageCount}`;
     return [
       { type: "stream-start", warnings: [] },
-      { type: "text-start", id: "t" },
-      { type: "text-delta", id: "t", delta: step.text },
-      { type: "text-end", id: "t" },
+      { type: "text-start", id },
+      { type: "text-delta", id, delta: step.text },
+      { type: "text-end", id },
       { type: "finish", finishReason: { unified: "stop", raw: undefined }, usage },
     ];
   }
@@ -699,6 +702,7 @@ function mountAssistant() {
 function agentBusy() {
   return (
     inflightRunPosts > 0 ||
+    screen.queryByText("AI is thinking…") ||
     screen.queryByText("Thinking…") ||
     screen.queryByText("Filtering results…") ||
     screen.queryByText("Searching the catalog…") ||
@@ -766,6 +770,7 @@ beforeEach(() => {
   nav.pushes = [];
   toolCallCount = 0;
   searchCallCount = 0;
+  textMessageCount = 0;
   inflightRunPosts = 0;
 });
 

@@ -31,6 +31,10 @@ import {
   type RunTelemetry,
 } from "@/lib/assistant/telemetry";
 import { finalizeRunUsage, maybePruneAssistantTelemetry, recordRejectedRun } from "@/lib/assistant/telemetry-store";
+import {
+  ASSISTANT_PRODUCT_META_HEADER,
+  parseProductTelemetryContext,
+} from "@/lib/assistant/product-telemetry";
 import { deriveTurnIdentity } from "@/lib/assistant/turn-key";
 
 export const dynamic = "force-dynamic";
@@ -241,6 +245,13 @@ async function handleRun(request: Request, userId: string, config: AssistantConf
     charged: claim.charged,
     maxSteps: config.maxSteps,
   });
+  const productMetaRaw = request.headers.get(ASSISTANT_PRODUCT_META_HEADER);
+  const productMeta = parseProductTelemetryContext(productMetaRaw ?? undefined);
+  if (productMeta) {
+    telemetry.pageKind = productMeta.pageKind;
+    telemetry.entryPoint = productMeta.entryPoint;
+    telemetry.starterId = productMeta.starterId ?? null;
+  }
   registerRunContext(runKey, { config, telemetry });
 
   const headers = new Headers(request.headers);

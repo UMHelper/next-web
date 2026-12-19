@@ -34,6 +34,9 @@ vi.mock("@/lib/assistant/data/instructor", async () => ({
 vi.mock("@/lib/assistant/data/reviews", async () => ({
   countCourseReviews: (await import("@/evals/assistant/catalog")).countCourseReviews,
 }));
+vi.mock("@/lib/database/course-equivalences", () => ({
+  resolveCourseCode: vi.fn(async (code: string) => code.trim().toUpperCase()),
+}));
 vi.mock("@/lib/assistant/model", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/assistant/model")>()),
   createAssistantModel: () => scriptedModel(),
@@ -49,21 +52,25 @@ const usage = {
 };
 
 let toolCallCount = 0;
+let textMessageCount = 0;
 function streamFor(step: Step): LanguageModelV3StreamPart[] {
   if ("text" in step) {
+    const reasoningId = `r-${textMessageCount + 1}`;
     const reasoning: LanguageModelV3StreamPart[] = step.reasoning
       ? [
-          { type: "reasoning-start", id: "r" },
-          { type: "reasoning-delta", id: "r", delta: step.reasoning },
-          { type: "reasoning-end", id: "r" },
+          { type: "reasoning-start", id: reasoningId },
+          { type: "reasoning-delta", id: reasoningId, delta: step.reasoning },
+          { type: "reasoning-end", id: reasoningId },
         ]
       : [];
+    // CopilotKit treats a reused stream id as the same assistant message.
+    const id = `t-${++textMessageCount}`;
     return [
       { type: "stream-start", warnings: [] },
       ...reasoning,
-      { type: "text-start", id: "t" },
-      { type: "text-delta", id: "t", delta: step.text },
-      { type: "text-end", id: "t" },
+      { type: "text-start", id },
+      { type: "text-delta", id, delta: step.text },
+      { type: "text-end", id },
       { type: "finish", finishReason: { unified: "stop", raw: undefined }, usage },
     ];
   }
@@ -99,6 +106,8 @@ const singleTurn = (pathname: string, message: string): EvalCase => ({
 
 beforeEach(() => {
   script.steps = [];
+  toolCallCount = 0;
+  textMessageCount = 0;
 });
 
 describe("assistant eval harness", () => {

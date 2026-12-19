@@ -222,6 +222,9 @@ async function fixtureGetCourseSections(
 }
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/database/course-equivalences", () => ({
+  resolveCourseCode: vi.fn(async (code: string) => code.trim().toUpperCase()),
+}));
 vi.mock("@/lib/mcp/data/search-catalog", () => ({
   searchCatalog: vi.fn(async () => {
     throw new Error("searchCatalog data layer should not run in this test");
@@ -383,14 +386,17 @@ const usage = {
 
 let toolCallCount = 0;
 let searchCallCount = 0;
+let textMessageCount = 0;
 let inflightRunPosts = 0;
 function streamFor(step: Step): LanguageModelV3StreamPart[] {
   if ("text" in step) {
+    // CopilotKit treats a reused stream id as the same assistant message.
+    const id = `t-${++textMessageCount}`;
     return [
       { type: "stream-start", warnings: [] },
-      { type: "text-start", id: "t" },
-      { type: "text-delta", id: "t", delta: step.text },
-      { type: "text-end", id: "t" },
+      { type: "text-start", id },
+      { type: "text-delta", id, delta: step.text },
+      { type: "text-end", id },
       { type: "finish", finishReason: { unified: "stop", raw: undefined }, usage },
     ];
   }
@@ -620,6 +626,7 @@ async function waitForCatalogResultsBlock(resultSetId = "call-1") {
 function agentBusy() {
   return (
     inflightRunPosts > 0 ||
+    screen.queryByText("AI is thinking…") ||
     screen.queryByText("Thinking…") ||
     screen.queryByText("Filtering results…") ||
     screen.queryByText("Searching the catalog…") ||
@@ -665,6 +672,12 @@ async function typeAndSend(text: string) {
   await waitForAgentIdle();
 }
 
+async function waitForOfferedFilterAck() {
+  await waitFor(() => expect(screen.getByText("Filtered to offered courses.")).toBeTruthy(), {
+    timeout: 15_000,
+  });
+}
+
 beforeAll(() => {
   vi.stubEnv("AI_API_KEY", "sk-test");
 });
@@ -687,6 +700,7 @@ beforeEach(() => {
   nav.pushes = [];
   toolCallCount = 0;
   searchCallCount = 0;
+  textMessageCount = 0;
   inflightRunPosts = 0;
 });
 
@@ -712,7 +726,7 @@ describe("assistant V2.1 integration (scripted model)", () => {
     expect(within(block).getAllByRole("listitem")).toHaveLength(10);
 
     await typeAndSend("Show me only those offered this semester");
-    await waitFor(() => expect(screen.getByText("Filtered to offered courses.")).toBeTruthy(), { timeout: 10000 });
+    await waitForOfferedFilterAck();
     block = await waitForCatalogResultsBlock();
     const firstCall = runs().at(-1)!.modelCalls[0];
     expect(firstCall.catalog?.resultSets[0]).toMatchObject({ resultSetId: "call-1", newest: true });
@@ -798,7 +812,7 @@ describe("assistant V2.1 integration (scripted model)", () => {
     await waitFor(() => expect(document.getElementById("catalog-results-call-2")).not.toBeNull(), { timeout: 10000 });
 
     await typeAndSend("Show me only those offered this semester");
-    await waitFor(() => expect(screen.getByText("Filtered to offered courses.")).toBeTruthy(), { timeout: 10000 });
+    await waitForOfferedFilterAck();
     const filterOut = JSON.parse(
       runs().at(-1)!.modelCalls.find((c) => c.lastTool?.name === "filter_catalog_results")!.lastTool!.output,
     );
@@ -925,7 +939,7 @@ describe("assistant V2.1 integration (scripted model)", () => {
     await mountAssistant();
     await typeAndSend("Search for MATH courses");
     await typeAndSend("Show me only those offered this semester");
-    await waitFor(() => expect(screen.getByText("Filtered to offered courses.")).toBeTruthy(), { timeout: 10000 });
+    await waitForOfferedFilterAck();
     const runsBefore = runs().length;
     await typeAndSend("Tell me about the second course in those results");
     expect(runs().length).toBeGreaterThan(runsBefore);

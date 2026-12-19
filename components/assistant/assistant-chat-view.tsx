@@ -40,8 +40,13 @@ import { Message as ChatMessage, MessageContent } from "@/components/ai-elements
 import { PromptInput, type PromptInputHandle } from "@/components/ai-elements/prompt-input";
 import { Response } from "@/components/ai-elements/response";
 import { dedupeCalls, ToolTrace } from "@/components/ai-elements/tool";
+import { BilingualInline } from "@/components/bilingual";
+import { AssistantContextStrip } from "@/components/assistant/assistant-context-strip";
+import { AssistantReportButton } from "@/components/assistant/assistant-report-dialog";
 import { RecommendationShortlist } from "@/components/assistant/recommendation-shortlist";
-import { EXAMPLE_QUESTIONS } from "@/lib/assistant/example-questions";
+import { starterSuggestionsForPage } from "@/lib/assistant/starter-prompts";
+import type { PageContext } from "@/lib/assistant/page-context";
+import { describePage } from "@/lib/assistant/page-context";
 import {
   callsForActivity,
   planRichBlocks,
@@ -57,7 +62,7 @@ type Turn = {
   assistant: AssistantPart[];
 };
 
-export type ChatSuggestion = { title: string; message: string };
+export type ChatSuggestion = { id?: string; title: string; titleZh?: string; message: string };
 
 export type AssistantChatViewProps = {
   messages: Message[];
@@ -67,9 +72,12 @@ export type AssistantChatViewProps = {
   draft: string;
   alert: string | null;
   onDraftChange: (value: string) => void;
-  onSend: (text: string) => void;
+  onSend: (text: string, meta?: { starterId?: string }) => void;
+  assistantPage?: PageContext;
   onStop: () => void;
   onNewChat: () => void;
+  threadId: string;
+  pagePath: string;
   onClose: () => void;
   onClearAlert: () => void;
   panelRef?: RefCallback<HTMLElement>;
@@ -145,13 +153,6 @@ function ThinkingRow() {
       </span>
     </div>
   );
-}
-
-function splitAssistantProse(content: string): string[] {
-  return content
-    .split(/(?<=\.)(?=[A-Z])/)
-    .map((segment) => segment.trim())
-    .filter(Boolean);
 }
 
 function CopyAction({ text }: { text: string }) {
@@ -297,11 +298,9 @@ function AssistantTurn({
             AI
           </span>
           <div className="min-w-0">
-            {textParts.map((part) =>
-              splitAssistantProse(part.content ?? "").map((segment, index) => (
-                <Response key={`${part.id}-${index}`}>{segment}</Response>
-              )),
-            )}
+            {textParts.map((part) => (
+              <Response key={part.id}>{part.content ?? ""}</Response>
+            ))}
           </div>
         </div>
       ) : null}
@@ -330,7 +329,7 @@ function Welcome({
   disabled,
 }: {
   suggestions: ChatSuggestion[];
-  onPick: (message: string) => void;
+  onPick: (suggestion: ChatSuggestion) => void;
   disabled: boolean;
 }) {
   return (
@@ -346,14 +345,21 @@ function Welcome({
         <div className="space-y-2">
           {suggestions.map((suggestion, index) => (
             <button
-              key={`${suggestion.message}-${index}`}
+              key={suggestion.id ?? `${suggestion.message}-${index}`}
               type="button"
               disabled={disabled}
-              onClick={() => onPick(suggestion.message)}
+              onClick={() => onPick(suggestion)}
               className="group flex w-full items-center gap-2.5 rounded-lg border border-border bg-background px-3 py-2.5 text-left text-sm leading-snug text-foreground transition-colors hover:border-brand/40 hover:bg-surface-subtle disabled:pointer-events-none disabled:opacity-50"
             >
               <MessageCircle className="h-3.5 w-3.5 shrink-0 text-brand" aria-hidden />
-              <span className="min-w-0 flex-1">{suggestion.title}</span>
+              <span className="min-w-0 flex-1">
+                <BilingualInline
+                  copy={{
+                    en: suggestion.title,
+                    zh: suggestion.titleZh ?? suggestion.title,
+                  }}
+                />
+              </span>
               <ArrowUpRight
                 className="h-3.5 w-3.5 shrink-0 text-foreground-subtle transition-colors group-hover:text-brand"
                 aria-hidden
@@ -377,6 +383,8 @@ export function AssistantChatView({
   onSend,
   onStop,
   onNewChat,
+  threadId,
+  pagePath,
   onClose,
   onClearAlert,
   panelRef,
@@ -384,6 +392,7 @@ export function AssistantChatView({
   openToken,
   toolRenderer,
   composer,
+  assistantPage,
 }: AssistantChatViewProps) {
   const composerRef = useRef<PromptInputHandle>(null);
   const { viewportRef, contentRef, showScrollButton, onScroll, scrollToBottom, scrollTogglePreserver } =
@@ -420,8 +429,8 @@ export function AssistantChatView({
 
   const suggestionList = useMemo(() => {
     if (suggestions.length > 0) return suggestions.slice(0, 4);
-    return EXAMPLE_QUESTIONS.map((question) => ({ title: question, message: question }));
-  }, [suggestions]);
+    return starterSuggestionsForPage(describePage(pagePath));
+  }, [pagePath, suggestions]);
 
   const lastMessage = messages[messages.length - 1];
   const awaitingReply =
@@ -458,6 +467,7 @@ export function AssistantChatView({
           </p>
         </div>
         <div className="ml-auto flex items-center gap-1">
+          <AssistantReportButton threadId={threadId} messages={messages} pagePath={pagePath} />
           <button
             type="button"
             aria-label="New chat"
@@ -479,6 +489,12 @@ export function AssistantChatView({
         </div>
       </header>
 
+      {assistantPage ? (
+        <div className="relative z-10 shrink-0 px-4 pt-3">
+          <AssistantContextStrip />
+        </div>
+      ) : null}
+
       <div className="relative z-10 min-h-0 flex-1">
         <div
           ref={viewportRef}
@@ -495,7 +511,9 @@ export function AssistantChatView({
             {turns.length === 0 ? (
               <Welcome
                 suggestions={suggestionList}
-                onPick={onSend}
+                onPick={(suggestion) =>
+                  onSend(suggestion.message, suggestion.id ? { starterId: suggestion.id } : undefined)
+                }
                 disabled={!isReady || isRunning}
               />
             ) : (

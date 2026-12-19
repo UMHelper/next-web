@@ -227,6 +227,20 @@ export function CommandPalette({ variant = "header" }: { variant?: "header" | "h
     if (!term) {
       if (recents.length > 0) next.push({ key: "recent", title: "Recent", items: recents });
       next.push({ key: "pages", title: "Pages", items: PAGES });
+      if (desktop && (assistantEnabled || signedOut)) {
+        next.push({
+          key: "ai",
+          title: signedOut ? "Sign in" : "Ask AI",
+          items: [
+            {
+              id: "ai-ask",
+              kind: "ai",
+              title: signedOut ? "Sign in to ask AI" : "Ask AI",
+              subtitle: "Open AI Course Helper",
+            },
+          ],
+        });
+      }
       return next;
     }
 
@@ -294,7 +308,11 @@ export function CommandPalette({ variant = "header" }: { variant?: "header" | "h
         }
         skipCloseAutoFocus.current = true;
         const prompt = query.trim();
-        openAssistant(prompt ? { prompt, autoSend: true } : {});
+        openAssistant(
+          prompt
+            ? { prompt, autoSend: true, entryPoint: "palette_ask" }
+            : { entryPoint: "palette_ask" },
+        );
         return;
       }
       saveRecent(item);

@@ -13,6 +13,7 @@ import {
 } from "@/lib/assistant/course-detail-ui";
 import type { ToolResultFailure } from "@/lib/assistant/tool-result";
 import type { CourseInstructorSummary } from "@/lib/mcp/schemas";
+import { compactRatingFacts } from "@/lib/assistant/rating-display";
 import { buildCoursePath, buildReviewPath } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
@@ -89,19 +90,32 @@ function CourseDescription({ description }: { description: string }) {
 
 function InstructorRow({ code, instructor }: { code: string; instructor: CourseInstructorSummary }) {
   const name = instructor.name.trim().toUpperCase();
+  const ratings = compactRatingFacts({
+    result: instructor.result,
+    grade: instructor.grade,
+    difficulty: instructor.difficulty,
+    reward: instructor.reward,
+    sampleSize: instructor.commentCount,
+  });
   return (
-    <li className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-border bg-background px-3 py-2 text-sm">
-      <Link
-        href={buildReviewPath(code, name)}
-        aria-label={`Reviews for ${code} by ${name}`}
-        className="font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        {name}
-      </Link>
-      <span className="text-xs text-muted-foreground">{formatReviewCount(instructor.commentCount)}</span>
-      {instructor.isOffered ? (
-        <span className="text-xs text-muted-foreground">Teaching this term</span>
-      ) : null}
+    <li className="flex flex-col gap-1 rounded-lg border border-border bg-background px-3 py-2 text-sm">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <Link
+          href={buildReviewPath(code, name)}
+          aria-label={`Reviews for ${code} by ${name}`}
+          className="font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {name}
+        </Link>
+        {instructor.isOffered ? (
+          <span className="text-xs text-muted-foreground">Teaching this term</span>
+        ) : null}
+      </div>
+      {ratings ? (
+        <p className="text-xs text-muted-foreground">{ratings}</p>
+      ) : (
+        <span className="text-xs text-muted-foreground">{formatReviewCount(instructor.commentCount)}</span>
+      )}
     </li>
   );
 }

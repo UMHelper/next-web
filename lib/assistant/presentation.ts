@@ -67,7 +67,7 @@ export function toolMessageContent(raw: unknown): string | undefined {
 }
 
 export const PRESENT_RECEIPT_NOTE =
-  "ready means the chat will display this card with your reply; it does not confirm the student has seen it, so never describe it as shown above. missing_lookup means no matching lookup ran in this turn: call get_course or get_course_sections for that course first, then present again, or answer in text. lookup_failed means the lookup did not return data, so no card will appear. catalog ready means a browse list can mount for the resolved resultSetId; missing_search means no matching search_catalog ran in this turn. recommendations ready means the course appeared in this turn's search, get_course, or discover_course_candidates evidence; a CODE-SECTION claim must match a section from that discovery result.";
+  "item ready|missing_lookup|lookup_failed; catalog ready|missing_search; recommendations ready needs search/get_course/discovery evidence this turn (CODE-SECTION must match discovery). ready mounts UI with your reply—not proof the student saw it.";
 
 const COURSE_CODE_RE = /^[A-Z]{4}\d{4}$/;
 const RECOMMENDATION_ENTRY_RE = /^[A-Z]{4}\d{4}(-[A-Z0-9]{1,6})?$/;

@@ -115,7 +115,15 @@ export async function requireWriteIdentity(
 
 export function rateLimitKey(
   identity: CommentIdentity,
-  action: "comment" | "reply" | "vote" | "report" | "share_read" | "share_write" | "timetable_import",
+  action:
+    | "comment"
+    | "reply"
+    | "vote"
+    | "report"
+    | "assistant_report"
+    | "share_read"
+    | "share_write"
+    | "timetable_import",
 ) {
   return `${identity.platform}:${identity.id}:${action}`;
 }

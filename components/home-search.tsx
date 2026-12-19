@@ -23,6 +23,7 @@ import {
   useAssistantDesktopViewport,
 } from "@/components/assistant/use-assistant-desktop-viewport";
 import { openAssistant } from "@/lib/assistant/open";
+import { starterPromptsForPage } from "@/lib/assistant/starter-prompts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { buildSearchPath } from "@/lib/site";
 import { cn } from "@/lib/utils";
@@ -68,29 +69,13 @@ const RECENTS_KEY = "umeh:command-palette-recents-v2";
 
 const COURSE_CODE = /^[A-Za-z]{4}\d{4}$/;
 
-const TIPS: HomeItem[] = [
-  {
-    id: "tip-accounting",
-    kind: "tip",
-    title: "Which courses cover accounting?",
-    query: "Which courses cover accounting?",
-    icon: "prompt",
-  },
-  {
-    id: "tip-credits",
-    kind: "tip",
-    title: "What is ACCT1000? How many credits?",
-    query: "What is ACCT1000? How many credits?",
-    icon: "prompt",
-  },
-  {
-    id: "tip-meets",
-    kind: "tip",
-    title: "When does ACCT1000 meet?",
-    query: "When does ACCT1000 meet?",
-    icon: "prompt",
-  },
-];
+const TIPS: HomeItem[] = starterPromptsForPage({ page: "home" }).map((starter) => ({
+  id: starter.id,
+  kind: "tip" as const,
+  title: starter.titleEn,
+  query: starter.message,
+  icon: "prompt" as const,
+}));
 
 function formatAka(codes: string[] | undefined): string | undefined {
   const list = (codes ?? []).map((code) => code.trim().toUpperCase()).filter(Boolean);
@@ -322,7 +307,9 @@ export function HomeSearch({
 
   const askAi = () => {
     const prompt = query.trim();
-    requestAssistant(prompt ? { prompt, autoSend: true } : {});
+    requestAssistant(
+      prompt ? { prompt, autoSend: true, entryPoint: "home_ask" } : { entryPoint: "home_ask" },
+    );
   };
 
   const groups = useMemo<HomeGroup[]>(() => {
@@ -465,7 +452,11 @@ export function HomeSearch({
       if (item.kind === "tip") {
         setOpen(false);
         inputRef.current?.blur();
-        requestAssistant({ prompt: item.query ?? item.title, autoSend: true });
+        requestAssistant({
+          prompt: item.query ?? item.title,
+          autoSend: true,
+          entryPoint: item.kind === "tip" ? "starter" : "home_ask",
+        });
         return;
       }
       if (item.kind === "search") {
@@ -478,7 +469,9 @@ export function HomeSearch({
       inputRef.current?.blur();
       if (item.kind === "ai") {
         const prompt = query.trim();
-        requestAssistant(prompt ? { prompt, autoSend: true } : {});
+        requestAssistant(
+      prompt ? { prompt, autoSend: true, entryPoint: "home_ask" } : { entryPoint: "home_ask" },
+    );
         return;
       }
       saveRecent(item);
@@ -687,7 +680,7 @@ export function HomeSearch({
         {hideAi || signedOutPrompt ? null : (
           <button
             type="button"
-            onClick={() => requestAssistant()}
+            onClick={() => requestAssistant({ entryPoint: "home_ask" })}
             className={cn(
               "inline-flex items-center gap-1.5 rounded-lg border border-border bg-white/20 px-3 py-2 text-sm text-white backdrop-blur transition-colors hover:bg-white/30",
               ASSISTANT_DESKTOP_ONLY_CLASS,

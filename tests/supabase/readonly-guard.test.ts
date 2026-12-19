@@ -35,6 +35,7 @@ describe("evaluateSupabaseRequest", () => {
       true,
     );
     expect(evaluateSupabaseRequest("POST", "/rest/v1/rpc/assistant_usage_hourly").allowed).toBe(true);
+    expect(evaluateSupabaseRequest("POST", "/rest/v1/rpc/assistant_usage_learning_stats").allowed).toBe(true);
     expect(evaluateSupabaseRequest("POST", "/rest/v1/rpc/consume_rate_limit").allowed).toBe(false);
     expect(evaluateSupabaseRequest("POST", "/rest/v1/rpc/claim_assistant_turn").allowed).toBe(false);
     expect(evaluateSupabaseRequest("POST", "/rest/v1/rpc/prune_assistant_telemetry").allowed).toBe(false);

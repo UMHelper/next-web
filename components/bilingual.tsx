@@ -13,8 +13,9 @@ export function Bilingual({ copy }: { copy: Copy }) {
 
 export function BilingualInline({ copy }: { copy: Copy }) {
   return (
-    <>
-      {copy.en} <span lang="zh-Hant">{copy.zh}</span>
-    </>
+    <span className="inline-flex items-baseline gap-1.5">
+      {copy.en}
+      <span lang="zh-Hant">{copy.zh}</span>
+    </span>
   );
 }

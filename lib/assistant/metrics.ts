@@ -1,10 +1,15 @@
 import type { LanguageModelV3, LanguageModelV3StreamPart } from "@ai-sdk/provider";
 
+import {
+  markHadText,
+  recordFirstActivityMs,
+  recordFirstTextMs,
+  recordToolName,
+} from "@/lib/assistant/tool-telemetry";
 import { recordStepUsage, recordStreamError, type RunTelemetry } from "@/lib/assistant/telemetry";
 
-const FIRST_OUTPUT_PARTS = new Set<LanguageModelV3StreamPart["type"]>([
+const FIRST_ACTIVITY_PARTS = new Set<LanguageModelV3StreamPart["type"]>([
   "text-delta",
-  "reasoning-delta",
   "tool-input-start",
   "tool-call",
 ]);
@@ -39,10 +44,22 @@ export function withStepMetrics<M extends LanguageModelV3>(model: M, telemetry?:
             controller.close();
             return;
           }
-          if (firstChunkMs === undefined && FIRST_OUTPUT_PARTS.has(value.type)) {
+          if (firstChunkMs === undefined && FIRST_ACTIVITY_PARTS.has(value.type)) {
             firstChunkMs = Date.now() - started;
           }
-          if (value.type === "tool-call") stepTools.push(value.toolName);
+          if (telemetry && FIRST_ACTIVITY_PARTS.has(value.type)) {
+            const elapsed = Date.now() - telemetry.startedAt;
+            if (value.type === "text-delta") {
+              recordFirstTextMs(telemetry, elapsed);
+              if (value.delta.length > 0) markHadText(telemetry);
+            } else {
+              recordFirstActivityMs(telemetry, elapsed);
+            }
+          }
+          if (value.type === "tool-call") {
+            stepTools.push(value.toolName);
+            if (telemetry) recordToolName(telemetry, value.toolName);
+          }
           if (value.type === "finish") {
             if (telemetry) {
               recordStepUsage(telemetry, {

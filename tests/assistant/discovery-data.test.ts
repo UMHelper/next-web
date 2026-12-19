@@ -178,6 +178,151 @@ describe("loadDiscoveryPool catalog query", () => {
     expect(pool.instructorRows[0]?.courseCode).toBe("CISC2001");
   });
 
+  it("merges split instructor rows and remaps offers to the review-bearing pwc id", async () => {
+    const renamedRow = {
+      ...catalogRow,
+      New_code: "CSCI2005",
+      equivalent_codes: ["CISC2005"],
+    };
+    const client = createRecordingClient({
+      course_equivalences: { data: [], error: null },
+      course_catalog: { data: [renamedRow], error: null, count: 1 },
+      prof_with_course: {
+        data: [
+          {
+            id: 10,
+            course_id: "CISC2005",
+            prof_id: "XU HUANLE",
+            comments: 33,
+            result: 4,
+            grade: 3,
+            hard: 3,
+            reward: 3,
+          },
+          {
+            id: 11,
+            course_id: "CSCI2005",
+            prof_id: "XU HUANLE",
+            comments: 0,
+            result: 4,
+            grade: 3,
+            hard: 3,
+            reward: 3,
+          },
+        ],
+        error: null,
+      },
+      offer: {
+        data: [
+          {
+            course_id: 11,
+            section: "001",
+            schedule: [{ time_location: [{ date: "MON", times: "08:30-09:45", location: "E22-G010" }] }],
+          },
+        ],
+        error: null,
+      },
+    });
+
+    const pool = await loadDiscoveryPool({ ...baseScope, codePrefix: "CSCI2" }, term, signal, client);
+
+    expect(pool.instructorRows).toEqual([
+      expect.objectContaining({
+        pwcId: 10,
+        courseCode: "CSCI2005",
+        instructor: "XU HUANLE",
+        reviews: 33,
+      }),
+    ]);
+    expect(pool.offers[0]).toEqual(expect.objectContaining({ pwcId: 10, section: "001" }));
+  });
+
+  it("loads renamed primaries when codePrefix matches an old subject code", async () => {
+    const renamedRow = {
+      ...catalogRow,
+      New_code: "CSCI2005",
+      equivalent_codes: ["CISC2005"],
+    };
+    const client = createRecordingClient({
+      course_equivalences: {
+        data: [{ primary_code: "CSCI2005", equivalent_code: "CISC2005" }],
+        error: null,
+      },
+      course_catalog: { data: [renamedRow], error: null, count: 1 },
+      prof_with_course: {
+        data: [
+          {
+            id: 10,
+            course_id: "CISC2005",
+            prof_id: "XU HUANLE",
+            comments: 3,
+            result: 4,
+            grade: 3,
+            hard: 3,
+            reward: 3,
+          },
+        ],
+        error: null,
+      },
+      offer: { data: [], error: null },
+    });
+
+    const pool = await loadDiscoveryPool({ ...baseScope, codePrefix: "CISC" }, term, signal, client);
+
+    expect(client.fromTables[0]).toBe("course_equivalences");
+    expect(client.callsFor("course_catalog").some((call) => call.method === "or")).toBe(true);
+    expect(pool.courses.map((course) => course.courseCode)).toEqual(["CSCI2005"]);
+  });
+
+  it("resolves excludeCodes on old codes to the primary catalog row", async () => {
+    const renamedRow = {
+      ...catalogRow,
+      New_code: "CSCI2005",
+      equivalent_codes: ["CISC2005"],
+    };
+    const client = createRecordingClient({
+      course_equivalences: [
+        { data: [{ primary_code: "CSCI2005", equivalent_code: "CISC2005" }], error: null },
+        { data: [], error: null },
+      ],
+      course_catalog: [
+        { data: [renamedRow], error: null, count: 1 },
+        { data: [], error: null, count: 0 },
+      ],
+      prof_with_course: { data: [], error: null },
+      offer: { data: [], error: null },
+    });
+
+    const withoutExclude = await loadDiscoveryPool(
+      { ...baseScope, codePrefix: "CSCI2", excludeCodes: undefined },
+      term,
+      signal,
+      client,
+    );
+    expect(withoutExclude.courses.map((course) => course.courseCode)).toEqual(["CSCI2005"]);
+
+    const clientExcluded = createRecordingClient({
+      course_equivalences: [
+        { data: [{ primary_code: "CSCI2005", equivalent_code: "CISC2005" }], error: null },
+        { data: [{ primary_code: "CSCI2005", equivalent_code: "CISC2005" }], error: null },
+      ],
+      course_catalog: [
+        { data: [renamedRow], error: null, count: 1 },
+        { data: [], error: null, count: 0 },
+        { data: [], error: null, count: 0 },
+      ],
+      prof_with_course: { data: [], error: null },
+      offer: { data: [], error: null },
+    });
+    const excluded = await loadDiscoveryPool(
+      { ...baseScope, codePrefix: "CSCI2", excludeCodes: ["CISC2005"] },
+      term,
+      signal,
+      clientExcluded,
+    );
+    expect(excluded.courses).toHaveLength(0);
+  });
+
   it("marks the pool truncated when the exact count exceeds the page size", async () => {
     const rows = Array.from({ length: MAX_POOL_COURSES }, (_, index) => ({
       ...catalogRow,

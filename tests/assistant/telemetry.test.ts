@@ -104,7 +104,10 @@ describe("run telemetry", () => {
       outputTokens: 180,
       reasoningTokens: null,
       lastFinish: "stop",
+      hadText: true,
     });
+    expect(telemetry.toolNames).toContain("get_course");
+    expect(telemetry.firstTextMs).not.toBeNull();
 
     await finalizeRunUsage(telemetry);
 
@@ -118,8 +121,14 @@ describe("run telemetry", () => {
         output_tokens: 180,
         charged: true,
         duration_ms: expect.any(Number),
+        tool_names: ["get_course"],
+        had_text: true,
+        first_text_ms: expect.any(Number),
       }),
     );
+    const persisted = JSON.stringify(update.mock.calls);
+    expect(persisted).not.toContain("SECRET9999");
+    expect(persisted).not.toContain("Private reply text");
     expect(eq).toHaveBeenCalledWith("run_key", "run-1");
   });
 

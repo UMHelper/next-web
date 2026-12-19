@@ -17,25 +17,34 @@ import type { ToolCall, ToolMessage } from "@copilotkit/react-core/v2";
 import { toolActivityStatus, type ToolActivityStatus } from "@/lib/assistant/tool-activity";
 import { cn } from "@/lib/utils";
 
-const TOOL_LABELS: Record<string, { running: string; done: string }> = {
-  search_catalog: { running: "Searching courses", done: "Searched courses" },
-  count_courses: { running: "Counting courses", done: "Counted courses" },
-  get_course: { running: "Reading course", done: "Read course" },
-  get_course_description: { running: "Reading description", done: "Read description" },
-  get_course_ilo: { running: "Reading learning outcomes", done: "Read learning outcomes" },
-  get_instructor: { running: "Reading instructor", done: "Read instructor" },
-  get_course_reviews: { running: "Reading reviews", done: "Read reviews" },
-  count_reviews: { running: "Counting reviews", done: "Counted reviews" },
-  get_course_sections: { running: "Reading class times", done: "Read class times" },
-  discover_course_candidates: { running: "Finding courses", done: "Found courses" },
-  check_plan_conflicts: { running: "Checking timetable", done: "Checked timetable" },
-  propose_timetable_change: { running: "Building timetable preview", done: "Built timetable preview" },
-  filter_catalog_results: { running: "Filtering results", done: "Filtered results" },
-  present_response: { running: "Choosing a layout", done: "Chose a layout" },
+type ToolLabelCopy = { running: string; done: string; runningZh: string; doneZh: string };
+
+const TOOL_LABELS: Record<string, ToolLabelCopy> = {
+  search_catalog: { running: "Searching courses", done: "Searched courses", runningZh: "搜尋課程", doneZh: "已搜尋課程" },
+  count_courses: { running: "Counting courses", done: "Counted courses", runningZh: "統計課程", doneZh: "已統計課程" },
+  get_course: { running: "Reading course", done: "Read course", runningZh: "讀取課程", doneZh: "已讀取課程" },
+  get_course_description: { running: "Reading description", done: "Read description", runningZh: "讀取課程簡介", doneZh: "已讀取簡介" },
+  get_course_ilo: { running: "Reading learning outcomes", done: "Read learning outcomes", runningZh: "讀取學習成果", doneZh: "已讀取學習成果" },
+  get_instructor: { running: "Reading instructor", done: "Read instructor", runningZh: "讀取教授資料", doneZh: "已讀取教授" },
+  get_course_reviews: { running: "Reading reviews", done: "Read reviews", runningZh: "讀取評價", doneZh: "已讀取評價" },
+  count_reviews: { running: "Counting reviews", done: "Counted reviews", runningZh: "統計評價", doneZh: "已統計評價" },
+  get_course_sections: { running: "Reading class times", done: "Read class times", runningZh: "讀取上課時間", doneZh: "已讀取時間" },
+  discover_course_candidates: { running: "Finding courses", done: "Found courses", runningZh: "尋找合適課程", doneZh: "已尋找課程" },
+  check_plan_conflicts: { running: "Checking timetable", done: "Checked timetable", runningZh: "檢查課表", doneZh: "已檢查課表" },
+  propose_timetable_change: { running: "Building timetable preview", done: "Built timetable preview", runningZh: "建立課表預覽", doneZh: "已建立預覽" },
+  filter_catalog_results: { running: "Filtering results", done: "Filtered results", runningZh: "篩選結果", doneZh: "已篩選結果" },
+  present_response: { running: "Choosing a layout", done: "Chose a layout", runningZh: "選擇版面", doneZh: "已選擇版面" },
 };
 
-function toolLabel(name: string) {
-  return TOOL_LABELS[name] ?? { running: `Using ${name}`, done: `Used ${name}` };
+function toolLabel(name: string): ToolLabelCopy {
+  return (
+    TOOL_LABELS[name] ?? {
+      running: `Using ${name}`,
+      done: `Used ${name}`,
+      runningZh: `使用 ${name}`,
+      doneZh: `已使用 ${name}`,
+    }
+  );
 }
 
 function toolDetail(call: ToolCall): string | null {
@@ -131,6 +140,13 @@ export function ToolRow({
         )}
       >
         {text}
+        <span lang="zh-Hant" className="ml-1 font-normal text-muted-foreground">
+          {status === "running"
+            ? label.runningZh
+            : status === "done"
+              ? label.doneZh
+              : null}
+        </span>
       </span>
       {detail ? (
         <span className="min-w-0 truncate text-xs text-muted-foreground">{detail}</span>

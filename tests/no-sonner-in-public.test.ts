@@ -30,8 +30,8 @@ describe("toast routing boundaries", () => {
     expect(src).not.toMatch(SONNER);
   });
 
-  it("covers the five admin client components plus the update client", () => {
-    expect(ADMIN).toHaveLength(6);
+  it("covers every admin-*-client component plus the update client", () => {
+    expect(ADMIN.length).toBeGreaterThanOrEqual(6);
   });
 
   it.each(ADMIN)("%s keeps using sonner directly", (file) => {

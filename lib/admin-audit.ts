@@ -13,7 +13,9 @@ type AuditEntry = {
     | "sync.um"
     | "config.update"
     | "assistant_tester.add"
-    | "assistant_tester.remove";
+    | "assistant_tester.remove"
+    | "assistant_report.view"
+    | "assistant_report.update";
   targetType: string;
   targetId?: string | number | null;
   before?: unknown;

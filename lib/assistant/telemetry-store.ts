@@ -24,9 +24,15 @@ export async function maybePruneAssistantTelemetry(now: number = Date.now()): Pr
   lastPruneAt = now;
 
   try {
-    const { error } = await supabaseAdmin.rpc("prune_assistant_telemetry");
-    if (error) {
-      console.warn("[assistant-telemetry] prune failed:", error.message);
+    const [telemetryResult, reportsResult] = await Promise.all([
+      supabaseAdmin.rpc("prune_assistant_telemetry"),
+      supabaseAdmin.rpc("prune_assistant_reports"),
+    ]);
+    if (telemetryResult.error) {
+      console.warn("[assistant-telemetry] prune failed:", telemetryResult.error.message);
+    }
+    if (reportsResult.error) {
+      console.warn("[assistant-telemetry] report prune failed:", reportsResult.error.message);
     }
   } catch (error) {
     console.warn(
@@ -49,6 +55,14 @@ function finalizeUsagePayload(telemetry: RunTelemetry, outcome: UsageOutcome) {
     output_tokens: telemetry.outputTokens,
     reasoning_tokens: telemetry.reasoningTokens,
     error_class: telemetry.errorClass,
+    tool_names: telemetry.toolNames.length ? telemetry.toolNames : null,
+    tool_outcomes: Object.keys(telemetry.toolOutcomes).length ? telemetry.toolOutcomes : null,
+    first_activity_ms: telemetry.firstActivityMs,
+    first_text_ms: telemetry.firstTextMs,
+    had_text: telemetry.hadText,
+    page_kind: telemetry.pageKind,
+    entry_point: telemetry.entryPoint,
+    starter_id: telemetry.starterId,
   };
 }
 

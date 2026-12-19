@@ -61,7 +61,7 @@ describe("HomeSearch", () => {
     fireEvent.focus(input);
     expect(screen.getAllByRole("button", { name: "Ask AI" }).length).toBeGreaterThan(0);
     expect(screen.getByText("Try asking")).toBeTruthy();
-    expect(screen.getByText("What is ACCT1000? How many credits?")).toBeTruthy();
+    expect(screen.getByText(/Find courses that fit my timetable/)).toBeTruthy();
     expect(screen.queryByText(/財務會計/)).toBeNull();
 
     fireEvent.change(input, { target: { value: "ACCT" } });
@@ -98,7 +98,11 @@ describe("HomeSearch", () => {
     expect(searchRow.getAttribute("aria-selected")).toBe("false");
 
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(mocks.openAssistant).toHaveBeenCalledWith({ prompt: "ACCT", autoSend: true });
+    expect(mocks.openAssistant).toHaveBeenCalledWith({
+      prompt: "ACCT",
+      autoSend: true,
+      entryPoint: "home_ask",
+    });
   });
 
   it("uses the Ask AI button instead of a search submit", async () => {
@@ -109,7 +113,11 @@ describe("HomeSearch", () => {
 
     await screen.findByRole("option", { name: /Search Instructors for/i });
     fireEvent.click(screen.getAllByRole("button", { name: "Ask AI" })[0]);
-    expect(mocks.openAssistant).toHaveBeenCalledWith({ prompt: "CHAN TAI MAN", autoSend: true });
+    expect(mocks.openAssistant).toHaveBeenCalledWith({
+      prompt: "CHAN TAI MAN",
+      autoSend: true,
+      entryPoint: "home_ask",
+    });
   });
 
   it("shows only the matching course and Ask AI for a course code", async () => {
@@ -153,11 +161,12 @@ describe("HomeSearch", () => {
     const input = screen.getByRole("combobox");
     fireEvent.focus(input);
 
-    const tip = await screen.findByRole("option", { name: /Which courses cover accounting/ });
+    const tip = await screen.findByRole("option", { name: /Find courses that fit my timetable/ });
     fireEvent.click(tip);
     expect(mocks.openAssistant).toHaveBeenCalledWith({
-      prompt: "Which courses cover accounting?",
+      prompt: "Find courses that fit my saved timetable without clashes.",
       autoSend: true,
+      entryPoint: "starter",
     });
   });
 
@@ -292,7 +301,11 @@ describe("HomeSearch", () => {
 
     const ask = await screen.findByRole("option", { name: /Ask AI/ });
     fireEvent.click(ask);
-    expect(mocks.openAssistant).toHaveBeenCalledWith({ prompt: "ACCT", autoSend: true });
+    expect(mocks.openAssistant).toHaveBeenCalledWith({
+      prompt: "ACCT",
+      autoSend: true,
+      entryPoint: "home_ask",
+    });
   });
 
   it.each([375, 768, 1023])("hides assistant entry points below desktop at %ipx", async (width) => {

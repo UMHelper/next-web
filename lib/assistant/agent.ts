@@ -1,12 +1,18 @@
 import { BuiltInAgent } from "@copilotkit/runtime/v2";
 
 import type { AssistantConfig } from "./config";
+import { prepareCourseReferentSlot } from "./course-bind-context";
 import {
   COURSE_REFERENT_DESCRIPTION,
   courseReferentFromRun,
+  parsePageContext,
+  textOf,
   type CourseReferentSlot,
 } from "./course-referent";
+import { PAGE_CONTEXT_DESCRIPTION } from "./page-context";
+import { PRODUCT_TELEMETRY_CONTEXT_DESCRIPTION } from "./product-telemetry";
 import { withStepMetrics } from "./metrics";
+import { recordContinuationToolOutcomes } from "./tool-telemetry";
 import type { RunTelemetry } from "./telemetry";
 import { createAssistantModel, thinkingProviderOptions } from "./model";
 import { ASSISTANT_PROMPT } from "./prompt";
@@ -46,18 +52,26 @@ export function createAssistantAgent(
   const agent = new BuiltInAgent({
     model: withStepMetrics(createAssistantModel(config, signal), telemetry),
     prompt: ASSISTANT_PROMPT,
-    tools: createAssistantTools(slot, timetable, presentation),
+    tools: createAssistantTools(slot, timetable, presentation, telemetry),
     maxSteps: config.maxSteps,
     maxOutputTokens: config.maxOutputTokens,
     providerOptions: thinkingProviderOptions(config.thinking),
     overridableProperties: [],
   });
   agent.use((input, next) => {
+    recordContinuationToolOutcomes(telemetry, input.messages);
     presentation.current = createPresentationLedger();
     seedLedgerFromMessages(presentation.current, input.messages);
+    const pageEntry = input.context.find((entry) => entry.description === PAGE_CONTEXT_DESCRIPTION);
+    slot.page = pageEntry ? parsePageContext(pageEntry.value) : { page: "other" };
+    const lastUser = [...input.messages].reverse().find((message) => message.role === "user");
+    slot.latestUserText = lastUser ? textOf(lastUser.content) : "";
     slot.current = courseReferentFromRun(input);
     slot.clarified = false;
-    const context = [...input.context];
+    prepareCourseReferentSlot(slot, input);
+    const context = input.context.filter(
+      (entry) => entry.description !== PRODUCT_TELEMETRY_CONTEXT_DESCRIPTION,
+    );
     const timetableIndex = context.findIndex(
       (entry) => entry.description === TIMETABLE_CONTEXT_DESCRIPTION,
     );
