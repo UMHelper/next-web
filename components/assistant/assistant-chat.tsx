@@ -9,12 +9,18 @@ import {
 import {
   useAgent,
   useCopilotKit,
-  useSuggestions,
 } from "@copilotkit/react-core/v2/headless";
 import { ClipboardPaste, X } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type RefCallback } from "react";
 
+import { useAssistantTurnMeta } from "@/components/assistant/assistant-turn-meta";
+import { useAssistantPlannerHint } from "@/components/assistant/use-assistant-planner-hint";
 import { describeAssistantError } from "@/lib/assistant/error-message";
+import { describePage } from "@/lib/assistant/page-context";
+import { pageKindFromContext } from "@/lib/assistant/page-context-ui";
+import { consumeAssistantEntry } from "@/lib/assistant/session-meta";
+import { starterSuggestionsForPage } from "@/lib/assistant/starter-prompts";
 import { PANEL_WIDTH_DEFAULT } from "@/lib/assistant/panel-width";
 import { FILTER_CATALOG_RESULTS_TOOL_NAME } from "@/lib/assistant/catalog-tool-names";
 import { detectPastedTimetable } from "@/lib/assistant/pasted-import";
@@ -42,6 +48,8 @@ export default function AssistantChat({
   panelRef,
   panelOpen,
   openToken,
+  threadId,
+  onResetThread,
   initialPrompt,
   autoSend,
   onPromptConsumed,
@@ -52,14 +60,19 @@ export default function AssistantChat({
   panelRef?: RefCallback<HTMLElement>;
   panelOpen?: boolean;
   openToken?: number;
+  threadId: string;
+  onResetThread: () => void;
   initialPrompt?: string | null;
   autoSend?: boolean;
   onPromptConsumed?: () => void;
 }) {
+  const pathname = usePathname() ?? "/";
+  const pageContext = useMemo(() => describePage(pathname), [pathname]);
+  const plannerHint = useAssistantPlannerHint();
+  const { setTurnMeta } = useAssistantTurnMeta();
   const { agent, isReady } = useAgent();
   const { copilotkit } = useCopilotKit();
   const catalogFilterStore = useCatalogFilterStore();
-  const { suggestions } = useSuggestions();
   const renderToolCall = useRenderToolCall();
   const pastedImport = usePastedImport();
   const importAttached = pastedImport?.attached ?? false;
@@ -89,23 +102,24 @@ export default function AssistantChat({
   const [error, setError] = useState<string | null>(null);
   const consumedPrompt = useRef<string | null>(null);
 
-  const suggestionList = useMemo<ChatSuggestion[]>(() => {
-    return suggestions
-      .filter((suggestion) => !suggestion.isLoading && suggestion.message.trim())
-      .map((suggestion) => ({
-        title: suggestion.title || suggestion.message,
-        message: suggestion.message,
-      }))
-      .slice(0, 4);
-  }, [suggestions]);
+  const suggestionList = useMemo<ChatSuggestion[]>(
+    () => starterSuggestionsForPage(pageContext, plannerHint),
+    [pageContext, plannerHint],
+  );
 
   const send = useCallback(
-    async (raw: string) => {
+    async (raw: string, options?: { starterId?: string }) => {
       const text = raw.trim() || (importAttached ? IMPORT_MESSAGE : "");
       if (!text || !isReady || agent.isRunning) return;
       setError(null);
       onClearNotice();
       setDraft("");
+      const entryPoint = options?.starterId ? "starter" : consumeAssistantEntry();
+      setTurnMeta({
+        entryPoint,
+        starterId: options?.starterId,
+        pageKind: pageKindFromContext(pageContext),
+      });
       if (importAttached) pastedImport?.markSent();
       agent.addMessage({ id: newMessageId(), role: "user", content: text });
       try {
@@ -116,7 +130,7 @@ export default function AssistantChat({
         setError(describeAssistantError(message));
       }
     },
-    [agent, copilotkit, importAttached, isReady, onClearNotice, pastedImport],
+    [agent, copilotkit, importAttached, isReady, onClearNotice, pageContext, pastedImport, setTurnMeta],
   );
 
   const onComposerPaste = useCallback(
@@ -139,10 +153,11 @@ export default function AssistantChat({
     agent.setMessages([]);
     catalogFilterStore?.reset();
     pastedImport?.clear();
+    onResetThread();
     setDraft("");
     setError(null);
     onClearNotice();
-  }, [agent, catalogFilterStore, copilotkit, onClearNotice, pastedImport]);
+  }, [agent, catalogFilterStore, copilotkit, onClearNotice, onResetThread, pastedImport]);
 
   const clearAlert = () => {
     setError(null);
@@ -226,14 +241,17 @@ export default function AssistantChat({
       openToken={openToken}
       messages={agent.messages}
       suggestions={suggestionList}
+      assistantPage={pageContext}
       isRunning={agent.isRunning}
       isReady={isReady}
       draft={draft}
       alert={error ?? notice}
       onDraftChange={setDraft}
-      onSend={(text) => void send(text)}
+      onSend={(text, meta) => void send(text, meta)}
       onStop={stop}
       onNewChat={startNewChat}
+      threadId={threadId}
+      pagePath={pathname}
       onClose={onClose}
       onClearAlert={clearAlert}
       toolRenderer={toolRenderer}

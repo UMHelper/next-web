@@ -52,6 +52,18 @@ export type AssistantUsageProduct = {
   providerErrors24h: number;
 };
 
+export type AssistantUsageLearning = {
+  firstTextP50Ms: number | null;
+  firstTextP95Ms: number | null;
+  firstActivityP50Ms: number | null;
+  firstActivityP95Ms: number | null;
+  completedNoText: number;
+  replayRuns: number;
+  continuationRuns: number;
+  toolRunCounts: Record<string, number>;
+  outcomeTotals: Record<string, number>;
+};
+
 export type AssistantUsageRecording =
   | { status: "live" }
   | { status: "preview_readonly" }
@@ -77,6 +89,7 @@ export type AssistantUsageSummary = {
     modelMs: number;
   };
   product: AssistantUsageProduct;
+  learning: AssistantUsageLearning;
   daily: AssistantUsageDay[];
   hourly: AssistantUsageHour[];
   cost: { estimate: true; configured: boolean; currency: "USD" };

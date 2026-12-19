@@ -422,14 +422,6 @@ function ReadyPreview({ data }: { data: Extract<TimetablePreviewResult, { status
             />
           </p>
         )}
-        <p>
-          <Bilingual
-            copy={{
-              en: "Weekly pattern; holidays and cancellations are not shown.",
-              zh: "這是每週固定時間，不包括假期和停課。",
-            }}
-          />
-        </p>
       </footer>
     </section>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  CopilotChatConfigurationProvider,
   CopilotKitProvider,
   useAgentContext,
   useConfigureSuggestions,
@@ -14,9 +15,16 @@ import { createPortal } from "react-dom";
 import { describeAssistantError } from "@/lib/assistant/error-message";
 import { DEFAULT_HISTORY_TURNS, prepareRunMessages } from "@/lib/assistant/run-messages";
 import type { RunMessage } from "@/lib/assistant/conversation";
-import { EXAMPLE_QUESTIONS } from "@/lib/assistant/example-questions";
 import { NAVIGATE_DESCRIPTION, navigateParameters } from "@/lib/assistant/navigation";
 import { PAGE_CONTEXT_DESCRIPTION, describePage } from "@/lib/assistant/page-context";
+import { starterSuggestionsForPage } from "@/lib/assistant/starter-prompts";
+import { ASSISTANT_PRODUCT_META_HEADER } from "@/lib/assistant/product-telemetry";
+import { pageKindFromContext } from "@/lib/assistant/page-context-ui";
+import {
+  AssistantTurnMetaProvider,
+  useAssistantTurnMeta,
+} from "@/components/assistant/assistant-turn-meta";
+import { useAssistantPlannerHint } from "@/components/assistant/use-assistant-planner-hint";
 import { useTimetableContext } from "./use-timetable-context";
 import { PastedImportProvider } from "./pasted-import-store";
 import { usePastedImportContext } from "./use-pasted-import-context";
@@ -36,34 +44,47 @@ import { useSearchCatalogToolRender } from "./search-catalog-tool-render";
 import { useCatalogResultsTool } from "./use-catalog-results-tool";
 import { useDiscussedCourses } from "./use-discussed-courses";
 import { useVisibleBlocks } from "./use-visible-blocks";
-import { useConflictVerification } from "./use-conflict-verification";
 import { useNavigateTool } from "./use-navigate-tool";
 
 const OPEN_ATTRIBUTE = "data-assistant-open";
 
-const SUGGESTIONS = {
-  available: "before-first-message" as const,
-  suggestions: EXAMPLE_QUESTIONS.map((question) => ({ title: question, message: question })),
-};
+function newAssistantThreadId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `thread-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 /**
  * Registers the page/timetable context and the read-only frontend tools. Kept outside
  * AssistantChat so closing the panel does not unregister anything.
  */
 function AssistantTools() {
-  const pathname = usePathname();
-  const page = useMemo(() => JSON.stringify(describePage(pathname)), [pathname]);
+  const pathname = usePathname() ?? "/";
+  const pageContext = useMemo(() => describePage(pathname), [pathname]);
+  const page = useMemo(() => JSON.stringify(pageContext), [pageContext]);
+  const plannerHint = useAssistantPlannerHint();
+
+  const suggestions = useMemo(
+    () => ({
+      available: "before-first-message" as const,
+      suggestions: starterSuggestionsForPage(pageContext, plannerHint).map((starter) => ({
+        title: starter.title,
+        message: starter.message,
+      })),
+    }),
+    [pageContext, plannerHint],
+  );
 
   useTimetableContext();
   usePastedImportContext();
   useAgentContext({ description: PAGE_CONTEXT_DESCRIPTION, value: page });
-  useConfigureSuggestions(SUGGESTIONS);
+  useConfigureSuggestions(suggestions);
 
   const navigate = useNavigateTool();
   useCatalogResultsTool();
   useDiscussedCourses();
   useVisibleBlocks();
-  useConflictVerification();
   useSearchCatalogToolRender();
   useCourseDetailToolRender();
   useCourseSectionsToolRender();
@@ -83,6 +104,42 @@ function AssistantTools() {
   );
 
   return null;
+}
+
+function AssistantCopilotRuntime({
+  children,
+  messageFilter,
+  onError,
+}: {
+  children: ReactNode;
+  messageFilter: (messages: Message[]) => Message[];
+  onError: (input: { error: Error }) => void;
+}) {
+  const pathname = usePathname() ?? "/";
+  const { meta } = useAssistantTurnMeta();
+  const pageKind = useMemo(() => pageKindFromContext(describePage(pathname)), [pathname]);
+  const headers = useMemo(
+    () => ({
+      [ASSISTANT_PRODUCT_META_HEADER]: JSON.stringify({
+        pageKind: meta?.pageKind ?? pageKind,
+        entryPoint: meta?.entryPoint ?? "unknown",
+        ...(meta?.starterId ? { starterId: meta.starterId } : {}),
+      }),
+    }),
+    [meta, pageKind],
+  );
+
+  return (
+    <CopilotKitProvider
+      runtimeUrl="/api/copilotkit"
+      enableInspector={false}
+      messageFilter={messageFilter}
+      headers={headers}
+      onError={onError}
+    >
+      {children}
+    </CopilotKitProvider>
+  );
 }
 
 function PlannerVersionScope({ children }: { children: ReactNode }) {
@@ -113,6 +170,7 @@ export default function AssistantPanel({
   const [open, setOpen] = useState(false);
   const [rendered, setRendered] = useState(true);
   const [mounted, setMounted] = useState(false);
+  const [threadId, setThreadId] = useState(newAssistantThreadId);
   const closeTimer = useRef<number | null>(null);
   const closing = useRef(false);
   const panelRef = useRef<HTMLElement | null>(null);
@@ -186,12 +244,12 @@ export default function AssistantPanel({
 
   return createPortal(
     <>
-      <CopilotKitProvider
-        runtimeUrl="/api/copilotkit"
-        enableInspector={false}
+      <AssistantTurnMetaProvider>
+      <AssistantCopilotRuntime
         messageFilter={messageFilter}
         onError={({ error }) => setNotice(describeAssistantError(error.message))}
       >
+        <CopilotChatConfigurationProvider threadId={threadId} hasExplicitThreadId>
         <CatalogFilterProvider>
           <PastedImportProvider>
             <PlannerVersionScope>
@@ -201,6 +259,8 @@ export default function AssistantPanel({
                   panelRef={attachPanel}
                   panelOpen={open}
                   openToken={openToken}
+                  threadId={threadId}
+                  onResetThread={() => setThreadId(newAssistantThreadId())}
                   initialPrompt={initialPrompt}
                   autoSend={autoSend}
                   onPromptConsumed={onPromptConsumed}
@@ -212,9 +272,11 @@ export default function AssistantPanel({
             </PlannerVersionScope>
           </PastedImportProvider>
         </CatalogFilterProvider>
-      </CopilotKitProvider>
+        </CopilotChatConfigurationProvider>
+      </AssistantCopilotRuntime>
+      </AssistantTurnMetaProvider>
       <ResizeHandle visible={shown} panelRef={panelRef} />
-      {open || suppressed || pathname === "/" ? null : <AssistantBubble onClick={reopen} />}
+      {open || suppressed ? null : <AssistantBubble onClick={reopen} />}
     </>,
     document.body,
   );

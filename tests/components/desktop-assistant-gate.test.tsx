@@ -52,6 +52,7 @@ vi.mock("next/dynamic", async () => {
   return { default: () => panel.default };
 });
 vi.mock("@copilotkit/react-core/v2", () => ({
+  CopilotChatConfigurationProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
   CopilotKitProvider: ({ children }: { children: ReactNode }) => {
     useEffect(() => {
       providerLife.mounts += 1;

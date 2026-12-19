@@ -87,9 +87,6 @@ describe("ProposalCard", () => {
     expect(screen.getByText("Adding (1)")).toBeTruthy();
     expect(screen.getByText("MATH1010-001")).toBeTruthy();
     expect(screen.getByText("Clashes (1)")).toBeTruthy();
-    expect(status()).toContain("Nothing changes until you approve.");
-    expect(status()).toContain("在你批准之前，不會有任何變更。");
-
     fireEvent.click(screen.getByRole("button", { name: /^Approve/ }));
     expect(value.setPlanSections).toHaveBeenCalledWith("plan-1", [A, D]);
     expect(status()).toContain("Saved to 我的课表.");

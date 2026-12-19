@@ -83,10 +83,9 @@ describe("academic facts", () => {
     });
   });
 
-  it("keeps real ratings and adds the scale and data gaps to get_course output", () => {
+  it("keeps real ratings and adds data gaps to get_course output", () => {
     const out = projectCourseForAssistant(courseFixture());
     expect(out.instructors[0]).toMatchObject({ difficulty: 3.88, sampleSize: "adequate" });
-    expect(out.ratingScale.difficulty).toBe(RATING_SCALE_NOTE.difficulty);
     expect(out.notAvailableOnSite).toContain("exam or assessment format");
     expect(out.notAvailableOnSite).toEqual([...NOT_AVAILABLE_ON_SITE]);
     expect(getCourseOutputSchema.parse(out)).toBeTruthy();

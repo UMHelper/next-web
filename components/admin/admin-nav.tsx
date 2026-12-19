@@ -13,6 +13,7 @@ const NAV_ITEMS = [
   { href: "/admin/notes", label: "Course Notes" },
   { href: "/admin/admins", label: "Admins", platformOnly: true },
   { href: "/admin/assistant", label: "AI Assistant" },
+  { href: "/admin/assistant/reports", label: "AI Reports" },
 ];
 
 export default function AdminNav({ isPlatformAdmin }: { isPlatformAdmin: boolean }) {
@@ -21,9 +22,12 @@ export default function AdminNav({ isPlatformAdmin }: { isPlatformAdmin: boolean
   return (
     <nav className="-mx-3 mb-4 flex gap-1 overflow-x-auto border-b px-3 pb-2 text-sm sm:mx-0 sm:mb-6 sm:px-0">
       {NAV_ITEMS.filter((item) => !item.platformOnly || isPlatformAdmin).map((item) => {
-        const active = item.href === "/admin"
-          ? pathname === item.href
-          : pathname.startsWith(item.href);
+        const active =
+          item.href === "/admin"
+            ? pathname === item.href
+            : item.href === "/admin/assistant"
+              ? pathname === "/admin/assistant"
+              : pathname.startsWith(item.href);
 
         return (
           <Link

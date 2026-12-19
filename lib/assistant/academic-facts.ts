@@ -68,7 +68,6 @@ export function withRatingSemantics<T extends RatedRow>(row: T): T & { sampleSiz
 export function projectCourseForAssistant(output: GetCourseOutput): AssistantCourseOutput {
   return {
     ...output,
-    ratingScale: { ...RATING_SCALE_NOTE },
     notAvailableOnSite: [...NOT_AVAILABLE_ON_SITE],
     instructors: output.instructors.map((instructor) => withRatingSemantics(instructor)),
   };
@@ -77,7 +76,6 @@ export function projectCourseForAssistant(output: GetCourseOutput): AssistantCou
 export function projectInstructorForAssistant(output: GetInstructorOutput): AssistantInstructorOutput {
   return {
     ...output,
-    ratingScale: { ...RATING_SCALE_NOTE },
     courses: output.courses.map((course) => withRatingSemantics(course)),
   };
 }

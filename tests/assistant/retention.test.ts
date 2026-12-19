@@ -23,15 +23,16 @@ describe("maybePruneAssistantTelemetry", () => {
     const prune = await loadPrune();
 
     await prune(0);
-    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledTimes(2);
 
     await prune(HOUR);
     await prune(5 * HOUR);
-    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledTimes(2);
 
     await prune(7 * HOUR);
-    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(rpc).toHaveBeenCalledTimes(4);
     expect(rpc).toHaveBeenCalledWith("prune_assistant_telemetry");
+    expect(rpc).toHaveBeenCalledWith("prune_assistant_reports");
   });
 
   it("swallows and logs a prune failure without retrying immediately", async () => {
@@ -43,7 +44,7 @@ describe("maybePruneAssistantTelemetry", () => {
     expect(warn).toHaveBeenCalled();
 
     await prune(HOUR);
-    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledTimes(2);
     warn.mockRestore();
   });
 

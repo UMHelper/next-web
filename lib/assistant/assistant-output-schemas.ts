@@ -30,7 +30,7 @@ const assistantCourseInstructorSummarySchema = courseInstructorSummarySchema.ext
 });
 
 export const assistantGetCourseOutputSchema = getCourseOutputSchema.extend({
-  ratingScale: ratingScaleSchema,
+  ratingScale: ratingScaleSchema.optional(),
   notAvailableOnSite: z.array(z.string()),
   instructors: z.array(assistantCourseInstructorSummarySchema).max(20),
 });
@@ -42,7 +42,7 @@ const assistantInstructorCourseSummarySchema = instructorCourseSummarySchema.ext
 });
 
 export const assistantGetInstructorOutputSchema = getInstructorOutputSchema.extend({
-  ratingScale: ratingScaleSchema,
+  ratingScale: ratingScaleSchema.optional(),
   courses: z.array(assistantInstructorCourseSummarySchema).max(20),
 });
 

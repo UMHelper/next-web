@@ -40,6 +40,9 @@ import { CONFLICT_VERIFICATION_CONTEXT_DESCRIPTION } from "@/lib/assistant/confl
 import { TIMETABLE_SCENARIO_DESCRIPTION } from "@/lib/assistant/timetable-scenario";
 import { PREVIEW_TIMETABLE_TOOL_NAME } from "@/lib/assistant/timetable-preview";
 import { PASTED_IMPORT_CONTEXT_DESCRIPTION, serializePastedImport } from "@/lib/assistant/pasted-import";
+import {
+  PRODUCT_TELEMETRY_CONTEXT_DESCRIPTION,
+} from "@/lib/assistant/product-telemetry";
 import type { TimetableSlot } from "@/lib/assistant/timetable-context";
 
 describe("createAssistantAgent", () => {
@@ -417,6 +420,31 @@ describe("createAssistantAgent", () => {
     expect(entry!.value).not.toContain("CISC3001");
   });
 
+  it("strips product telemetry from model context without using it for academic facts", () => {
+    createAssistantAgent(readAssistantConfig({ AI_API_KEY: "sk-test" }));
+    const middleware = use.mock.lastCall?.[0] as (
+      input: { context: Array<{ description: string; value: string }>; messages: Array<{ role: string; content: string }> },
+      next: { run: (input: unknown) => unknown },
+    ) => { context: Array<{ description: string; value: string }> };
+    const run = vi.fn((input: unknown) => input);
+    const telemetryEntry = {
+      description: PRODUCT_TELEMETRY_CONTEXT_DESCRIPTION,
+      value: JSON.stringify({ pageKind: "course", entryPoint: "starter", starterId: "x" }),
+    };
+
+    const result = middleware(
+      {
+        context: [telemetryEntry],
+        messages: [{ role: "user", content: "hi" }],
+      },
+      { run },
+    );
+
+    expect(
+      result.context.some((entry) => entry.description === PRODUCT_TELEMETRY_CONTEXT_DESCRIPTION),
+    ).toBe(false);
+  });
+
   it("drops an empty or malformed pasted context", () => {
     createAssistantAgent(readAssistantConfig({ AI_API_KEY: "sk-test" }));
     const timetableSlot = createAssistantTools.mock.lastCall?.[1] as TimetableSlot;
@@ -437,9 +465,12 @@ describe("createAssistantAgent", () => {
   });
 });
 
+/** Raised in Batch E: discovery no-match and reviewEvidence policy now live only in the prompt. */
+const ASSISTANT_PROMPT_CHAR_BUDGET = 16_400;
+
 describe("ASSISTANT_PROMPT", () => {
   it("fits the size budget and stays generic", () => {
-    expect(ASSISTANT_PROMPT.length).toBeLessThanOrEqual(15_792);
+    expect(ASSISTANT_PROMPT.length).toBeLessThanOrEqual(ASSISTANT_PROMPT_CHAR_BUDGET);
     expect(ASSISTANT_PROMPT).not.toMatch(/\b[A-Z]{4}\d{4}\b/);
     expect(ASSISTANT_PROMPT).not.toMatch(/[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u);
   });

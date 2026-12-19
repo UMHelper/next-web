@@ -222,6 +222,9 @@ async function fixtureGetInstructor(input: { name: string }, _signal: AbortSigna
 vi.mock("@/lib/supabase/admin", () => ({ default: {} }));
 vi.mock("@/lib/supabase/server", () => ({ default: {} }));
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/database/course-equivalences", () => ({
+  resolveCourseCode: vi.fn(async (code: string) => code.trim().toUpperCase()),
+}));
 vi.mock("@/lib/mcp/data/search-catalog", () => ({
   searchCatalog: vi.fn(async () => {
     throw new Error("searchCatalog data layer should not run in this test");
@@ -476,15 +479,18 @@ const usage = {
 
 let toolCallCount = 0;
 let searchCallCount = 0;
+let textMessageCount = 0;
 let inflightRunPosts = 0;
 
 function streamFor(step: Step): LanguageModelV3StreamPart[] {
   if ("text" in step) {
+    // CopilotKit treats a reused stream id as the same assistant message.
+    const id = `t-${++textMessageCount}`;
     return [
       { type: "stream-start", warnings: [] },
-      { type: "text-start", id: "t" },
-      { type: "text-delta", id: "t", delta: step.text },
-      { type: "text-end", id: "t" },
+      { type: "text-start", id },
+      { type: "text-delta", id, delta: step.text },
+      { type: "text-end", id },
       { type: "finish", finishReason: { unified: "stop", raw: undefined }, usage },
     ];
   }
@@ -719,6 +725,7 @@ function mountAssistant() {
 function agentBusy() {
   return (
     inflightRunPosts > 0 ||
+    screen.queryByText("AI is thinking…") ||
     screen.queryByText("Thinking…") ||
     screen.queryByText("Filtering results…") ||
     screen.queryByText("Searching the catalog…") ||
@@ -797,6 +804,7 @@ beforeEach(() => {
   nav.pushes = [];
   toolCallCount = 0;
   searchCallCount = 0;
+  textMessageCount = 0;
   inflightRunPosts = 0;
 });
 
@@ -996,8 +1004,6 @@ describe("assistant V2.3 integration (scripted model)", () => {
     const region = await screen.findByRole("region", { name: "Proposed timetable change" }, { timeout: 10000 });
 
     expect(within(region).getByText("Leaving (1)")).toBeTruthy();
-    expect(within(region).getByRole("status").textContent).toContain("Nothing changes until you approve.");
-    expect(within(region).getByRole("status").textContent).toContain("在你批准之前，不會有任何變更。");
     expect(h.setPlanSections).not.toHaveBeenCalled();
 
     fireEvent.click(within(region).getByRole("button", { name: /^Approve/ }));

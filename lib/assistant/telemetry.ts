@@ -6,6 +6,8 @@ export type UsageOutcome =
   | "client_aborted"
   | "execution_limit";
 
+export type ToolOutcomeCounts = Record<string, number>;
+
 export type RunTelemetry = {
   runKey: string;
   userHash: string;
@@ -24,6 +26,14 @@ export type RunTelemetry = {
   errorClass: string | null;
   aborted: boolean;
   maxSteps: number;
+  toolNames: string[];
+  toolOutcomes: Record<string, ToolOutcomeCounts>;
+  firstActivityMs: number | null;
+  firstTextMs: number | null;
+  hadText: boolean;
+  pageKind: string | null;
+  entryPoint: string | null;
+  starterId: string | null;
 };
 
 export function createRunTelemetry(seed: {
@@ -51,6 +61,14 @@ export function createRunTelemetry(seed: {
     errorClass: null,
     aborted: false,
     maxSteps: seed.maxSteps,
+    toolNames: [],
+    toolOutcomes: {},
+    firstActivityMs: null,
+    firstTextMs: null,
+    hadText: false,
+    pageKind: null,
+    entryPoint: null,
+    starterId: null,
   };
 }
 

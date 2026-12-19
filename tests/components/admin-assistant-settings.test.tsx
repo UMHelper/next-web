@@ -86,6 +86,17 @@ const usage: AssistantUsageSummary = {
     cacheHitRate: 0.4,
     providerErrors24h: 0,
   },
+  learning: {
+    firstTextP50Ms: null,
+    firstTextP95Ms: null,
+    firstActivityP50Ms: null,
+    firstActivityP95Ms: null,
+    completedNoText: 0,
+    replayRuns: 0,
+    continuationRuns: 0,
+    toolRunCounts: {},
+    outcomeTotals: {},
+  },
   daily: [
     {
       day: "2026-10-27",

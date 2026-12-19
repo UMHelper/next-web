@@ -1,3 +1,5 @@
+import { pickBestProfRow } from "@/lib/database/prof-merge";
+import type { ProfWithCourseRow } from "@/lib/database/types";
 import { McpToolError } from "@/lib/mcp/errors";
 import type { GetInstructorOutput, InstructorCourseSummary } from "@/lib/mcp/schemas";
 import { absoluteUrl, buildCoursePath, buildReviewPath } from "@/lib/site";
@@ -55,7 +57,7 @@ function toRows(value: unknown): Record<string, unknown>[] {
 }
 
 function projectCourse(
-  row: Record<string, unknown>,
+  row: ProfWithCourseRow,
   instructor: string,
 ): InstructorCourseSummary | null {
   const code = readText(row.course_id);
@@ -77,6 +79,78 @@ function projectCourse(
   };
 }
 
+async function primaryByEquivalent(signal: AbortSignal): Promise<Map<string, string>> {
+  const { data, error } = await supabaseServer
+    .from("course_equivalences")
+    .select("primary_code,equivalent_code")
+    .abortSignal(signal);
+
+  if (error) throw new McpToolError("temporarily_unavailable");
+
+  const map = new Map<string, string>();
+  for (const row of toRows(data)) {
+    const equivalent = readText(row.equivalent_code)?.toUpperCase();
+    const primary = readText(row.primary_code)?.toUpperCase();
+    if (equivalent && primary) {
+      map.set(equivalent, primary);
+    }
+  }
+  return map;
+}
+
+function mergeInstructorRows(
+  rows: ProfWithCourseRow[],
+  equivalences: Map<string, string>,
+): ProfWithCourseRow[] {
+  const byPrimary = new Map<string, ProfWithCourseRow[]>();
+
+  for (const row of rows) {
+    const raw = String(row.course_id ?? "").trim().toUpperCase();
+    if (!raw) continue;
+    const primary = equivalences.get(raw) ?? raw;
+    const bucket = byPrimary.get(primary) ?? [];
+    bucket.push(row);
+    byPrimary.set(primary, bucket);
+  }
+
+  return [...byPrimary.entries()].map(([primary, bucket]) => pickBestProfRow(bucket, primary));
+}
+
+function filterRows(rows: ProfWithCourseRow[], input: GetInstructorToolInput): ProfWithCourseRow[] {
+  return rows.filter((row) => {
+    if (input.minResult !== undefined && readNumber(row.result) !== null && readNumber(row.result)! < input.minResult) {
+      return false;
+    }
+    if (input.minEase !== undefined && readNumber(row.hard) !== null && readNumber(row.hard)! < input.minEase) {
+      return false;
+    }
+    if (input.minCommentCount !== undefined && readCount(row.comments) < input.minCommentCount) {
+      return false;
+    }
+    if (input.offeredOnly === true && !readFlag(row.is_offered)) {
+      return false;
+    }
+    return true;
+  });
+}
+
+function sortRows(rows: ProfWithCourseRow[], input: GetInstructorToolInput): ProfWithCourseRow[] {
+  const column = SORT_COLUMNS[input.sortBy];
+  const asc = input.sortOrder === "asc";
+
+  return [...rows].sort((left, right) => {
+    const byOffered = Number(readFlag(right.is_offered)) - Number(readFlag(left.is_offered));
+    if (byOffered !== 0) return byOffered;
+
+    const leftValue = left[column as keyof ProfWithCourseRow];
+    const rightValue = right[column as keyof ProfWithCourseRow];
+    if (typeof leftValue === "number" && typeof rightValue === "number" && leftValue !== rightValue) {
+      return asc ? leftValue - rightValue : rightValue - leftValue;
+    }
+    return String(left.course_id).localeCompare(String(right.course_id));
+  });
+}
+
 /**
  * Instructor course list with the assistant-only rating/difficulty/review
  * filters and sorting. The public MCP tool keeps its simpler fixed ordering.
@@ -87,50 +161,40 @@ export async function getInstructorForAssistant(
 ): Promise<GetInstructorOutput> {
   const offset = (input.page - 1) * input.limit;
 
-  let builder = supabaseServer
+  const { data, error } = await supabaseServer
     .from(PROF_COURSE_TABLE)
-    .select(PROF_COURSE_COLUMNS, { count: "exact" })
-    .eq("prof_id", input.name);
-
-  if (input.minResult !== undefined) builder = builder.gte("result", input.minResult);
-  if (input.minEase !== undefined) builder = builder.gte("hard", input.minEase);
-  if (input.minCommentCount !== undefined) builder = builder.gte("comments", input.minCommentCount);
-  if (input.offeredOnly === true) builder = builder.eq("is_offered", 1);
-
-  builder = builder
-    .order("is_offered", { ascending: false })
-    .order(SORT_COLUMNS[input.sortBy], { ascending: input.sortOrder === "asc" })
-    .order("course_id", { ascending: true })
-    .range(offset, offset + input.limit - 1)
+    .select(PROF_COURSE_COLUMNS)
+    .eq("prof_id", input.name)
     .abortSignal(signal);
 
-  const { data, error, count } = await builder;
   if (error) throw new McpToolError("temporarily_unavailable");
 
-  const totalCount = typeof count === "number" && count >= 0 ? count : 0;
+  const rawRows = (toRows(data) ?? []) as ProfWithCourseRow[];
+  if (rawRows.length === 0) {
+    throw new McpToolError("not_found");
+  }
+
+  const equivalences = await primaryByEquivalent(signal);
+  const merged = mergeInstructorRows(rawRows, equivalences);
+  const filtered = filterRows(merged, input);
+  const sorted = sortRows(filtered, input);
+  const totalCount = sorted.length;
+
   if (totalCount === 0) {
     if (hasRestrictiveFilters(input)) {
-      const { count: existenceCount, error: existenceError } = await supabaseServer
-        .from(PROF_COURSE_TABLE)
-        .select(PROF_COURSE_COLUMNS, { count: "exact", head: true })
-        .eq("prof_id", input.name)
-        .abortSignal(signal);
-
-      if (existenceError) throw new McpToolError("temporarily_unavailable");
-      if (typeof existenceCount === "number" && existenceCount > 0) {
-        return {
-          name: input.name,
-          page: input.page,
-          totalCount: 0,
-          hasMore: false,
-          courses: [],
-        };
-      }
+      return {
+        name: input.name,
+        page: input.page,
+        totalCount: 0,
+        hasMore: false,
+        courses: [],
+      };
     }
     throw new McpToolError("not_found");
   }
 
-  const courses = toRows(data)
+  const pageRows = sorted.slice(offset, offset + input.limit);
+  const courses = pageRows
     .map((row) => projectCourse(row, input.name))
     .filter((course): course is InstructorCourseSummary => course !== null);
 

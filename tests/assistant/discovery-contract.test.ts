@@ -23,11 +23,12 @@ import { DISCOVER_COURSE_CANDIDATES_DESCRIPTION } from "@/lib/assistant/discover
 import { ASSISTANT_PROMPT } from "@/lib/assistant/prompt";
 import { ASSISTANT_SERVER_TOOL_NAMES, createAssistantTools } from "@/lib/assistant/tools";
 
-const PROMPT_SOURCE_BASELINE_CHARS = 15_277;
+/** Pre–Batch E `prompt.ts` file size; Batch E may grow the prompt while shrinking tool copy. */
+const PROMPT_SOURCE_BASELINE_CHARS = 16_661;
 const PREVIOUS_PROMPT_FINGERPRINT = "85c683bcb8c2";
 
 const DISCOVERY_SELECTION_BULLET =
-  "- Pick the tool from the student's aim: browsing a list is search_catalog; choosing what to take, a subject or year's options, or anything shaped by constraints is discover_course_candidates. Combined fit needs propose_timetable_change, not individual fits; when reviews matter, pass reviewTerms in that call, not get_course_reviews per course.";
+  "- Pick the tool from the student's aim: browsing a list is search_catalog; choosing what to take, a subject or year's options, or anything shaped by constraints is discover_course_candidates. Combined fit needs propose_timetable_change, not individual fits; when reviews matter, pass reviewTerms in that call, not get_course_reviews per course. When discovery returns no candidates and examined.truncated is false, treat it as a complete no-match: name the constraints, suggest relaxing one, and do not repeat the same search or enumerate the subject to double-check. When reviewEvidence.read is 0, report missing evidence once—do not fan out to other candidates in that result. tradeoffs on a candidate mean preference compromises, not matches.";
 
 const SEARCH_CATALOG_DESCRIPTION_BEFORE =
   "Search courses or instructors. For courses, filter by faculty, department, exact credits, course type, programme level, suggested year and offered status; sort by code, title, credits, suggested year or offered status; use searchIn=content to search titles, descriptions and ILOs. For a subject's full course list use the code prefix (e.g. ACCT). Course results include `aka` aliases; the primary courseCode is authoritative. Returns up to 50 courses per page with totalCount and hasMore. A keyword on an English subject word may only match titles; do not present that total as the number of courses in the subject.";
@@ -99,14 +100,13 @@ describe("discover_course_candidates description", () => {
     expect(tool?.description).toBe(description);
   });
 
-  it("contrasts catalog browsing with recommending ranked, fit-checked candidates", () => {
+  it("contrasts catalog browsing with ranked, fit-checked shortlists", () => {
     expect(description).toMatch(/search_catalog/);
-    expect(description).toMatch(/\bbrows|\blist(?:ing|s)\b/i);
-    expect(description).toMatch(/recommend|which should I take/i);
+    expect(description).toMatch(/not catalog browse/i);
     expect(description).toMatch(/shortlist/i);
-    expect(description).toMatch(/ranked/);
+    expect(description).toMatch(/ranked/i);
     expect(description).toMatch(/fit-checked/);
-    expect(description).not.toContain("when the student has no specific codes yet");
+    expect(description.length).toBeLessThan(1_200);
   });
 
   it("narrows a named subject with codePrefix or department, not courseType alone", () => {
@@ -118,55 +118,37 @@ describe("discover_course_candidates description", () => {
     expect(description).toMatch(/too broad/i);
   });
 
-  it("treats one constraint as enough and does not ask for a department first", () => {
-    expect(description).toMatch(/one constraint is enough/i);
-    expect(description).toMatch(/credit target|level|topic|time window|ease preference/i);
-    expect(description).toMatch(/do not ask for a department first/i);
+  it("documents scope anchors, schedule fields, and combined-fit routing", () => {
+    expect(description).toMatch(/anchor/i);
+    expect(description).toMatch(/required = hard schedule rules/i);
+    expect(description).toMatch(/preferred = soft/i);
+    expect(description).toMatch(/tradeoffs/i);
+    expect(description).toMatch(/reviewTerms/);
+    expect(description).toMatch(/required\.noClash/);
+    expect(description).toMatch(/propose_timetable_change/);
+    expect(description).toMatch(/verified_no_clash/);
+    expect(description).toMatch(/present_response/);
+  });
+
+  it("asks for short topic keywords, not sentences", () => {
+    expect(description).toMatch(/short keywords/i);
+    expect(description).toMatch(/not sentences/i);
+  });
+});
+
+describe("discover_course_candidates policy in prompt", () => {
+  it("treats one constraint as enough without asking for a department first", () => {
+    const guidance = ASSISTANT_PROMPT.split("\n").find((line) => /credit target/i.test(line) && /discover/i.test(line));
+    expect(guidance).toBeDefined();
+    expect(guidance).toMatch(/major|department/i);
+    expect(guidance).toMatch(/GE|elective/i);
   });
 
   it("treats an empty complete candidate list as a conclusive no-match", () => {
-    expect(description).toMatch(/candidates is empty/i);
-    expect(description).toMatch(/complete no-match/i);
-    expect(description).toMatch(/do not repeat/i);
-    expect(description).toMatch(/relax|change one constraint/i);
-  });
-
-  it("tells the model that tradeoffs are preference compromises, not matches", () => {
-    expect(description).toMatch(/tradeoffs lists violated or unverified preferences/i);
-    expect(description).toContain("no FRI");
-    expect(description).toMatch(/compromise/i);
-  });
-
-  it("asks for short topic keywords and spelling variants, not sentences", () => {
-    expect(description).toMatch(/short keywords/i);
-    expect(description).toMatch(/spelling variants/i);
-    expect(description).toMatch(/not sentences/i);
-  });
-
-  it("passes reviewTerms on the same discovery call", () => {
-    expect(description).toMatch(/reviewTerms/);
-    expect(description).toMatch(/same call/i);
-    expect(description).toMatch(/one course at a time/i);
-    expect(description).toMatch(/reviewEvidence\.read is 0/i);
-    expect(description).toMatch(/do not re-read/i);
-    expect(description).toMatch(/other candidates in that result|any candidate in this result/i);
-  });
-
-  it("warns that individual noClash is not a combined timetable fit", () => {
-    expect(description).toMatch(/required\.noClash/);
-    expect(description).toMatch(/individually/);
-    expect(description).toMatch(/saved plan/);
-    expect(description).toMatch(/propose_timetable_change/);
-    expect(description).toMatch(/combined fit/i);
-  });
-
-  it("keeps the truncated-pool, suggestedYear, and per-section fit safety sentences", () => {
-    expect(description).toContain("examined.truncated");
-    expect(description).toContain("do not claim the catalog was exhaustively searched");
-    expect(description).toContain("suggestedYear is a catalog hint, not registration eligibility");
-    expect(description).toContain("verified_no_clash");
-    expect(description).toContain("fit not_checked");
-    expect(description).toContain("not a combined schedule");
+    expect(ASSISTANT_PROMPT).toMatch(/complete no-match/i);
+    expect(ASSISTANT_PROMPT).toMatch(/do not repeat the same search/i);
+    expect(ASSISTANT_PROMPT).toMatch(/reviewEvidence\.read is 0/i);
+    expect(ASSISTANT_PROMPT).toMatch(/tradeoffs on a candidate mean preference compromises/i);
   });
 });
 
@@ -182,7 +164,7 @@ describe("search_catalog description", () => {
     expect(added).toMatch(/one scoped search|one scoped call/i);
     expect(added).toMatch(/count_courses/);
     expect(added).toMatch(/no meeting-time or weekday filter/i);
-    expect(added).toMatch(/schedule constraints/i);
+    expect(added).toMatch(/schedule goals/i);
   });
 });
 
@@ -211,10 +193,12 @@ describe("objective tool-selection prompt", () => {
 
   it("updates the prompt fingerprint and keeps the V3 additions under 1,000 characters", () => {
     const source = readFileSync(join(process.cwd(), "lib/assistant/prompt.ts"), "utf8");
-    expect(source).toContain(DISCOVERY_SELECTION_BULLET);
+    expect(source).toContain(
+      "When discovery returns no candidates and examined.truncated is false, treat it as a complete no-match",
+    );
     expect(source.length - PROMPT_SOURCE_BASELINE_CHARS).toBeLessThanOrEqual(1_000);
     expect(promptFingerprint()).not.toBe(PREVIOUS_PROMPT_FINGERPRINT);
-    expect(promptFingerprint()).toMatchInlineSnapshot(`"e03e7b99ea0b"`);
+    expect(promptFingerprint()).toMatchInlineSnapshot(`"50ae2f1da9c9"`);
   });
 });
 

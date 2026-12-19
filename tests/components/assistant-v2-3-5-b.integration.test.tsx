@@ -337,6 +337,9 @@ function wireFixtures() {
 }
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/database/course-equivalences", () => ({
+  resolveCourseCode: vi.fn(async (code: string) => code.trim().toUpperCase()),
+}));
 vi.mock("@/lib/config/app-config", () => ({ getAppConfig: data.getAppConfig }));
 vi.mock("@/lib/mcp/data/get-course", () => ({ getCourse: data.getCourse }));
 vi.mock("@/lib/mcp/data/get-course-reviews", () => ({ getCourseReviews: data.getCourseReviews }));
@@ -441,15 +444,18 @@ const usage = {
 };
 
 let toolCallCount = 0;
+let textMessageCount = 0;
 let inflightRunPosts = 0;
 
 function streamFor(step: Step): LanguageModelV3StreamPart[] {
   if ("text" in step) {
+    // CopilotKit treats a reused stream id as the same assistant message.
+    const id = `t-${++textMessageCount}`;
     return [
       { type: "stream-start", warnings: [] },
-      { type: "text-start", id: "t" },
-      { type: "text-delta", id: "t", delta: step.text },
-      { type: "text-end", id: "t" },
+      { type: "text-start", id },
+      { type: "text-delta", id, delta: step.text },
+      { type: "text-end", id },
       { type: "finish", finishReason: { unified: "stop", raw: undefined }, usage },
     ];
   }
@@ -665,6 +671,7 @@ function mountAssistant() {
 function agentBusy() {
   return (
     inflightRunPosts > 0 ||
+    screen.queryByText("AI is thinking…") ||
     screen.queryByText("Thinking…") ||
     screen.queryByText("Filtering results…") ||
     screen.queryByText("Searching the catalog…") ||
@@ -771,6 +778,7 @@ beforeEach(() => {
   nav.landOnPush = true;
   nav.pushes = [];
   toolCallCount = 0;
+  textMessageCount = 0;
   inflightRunPosts = 0;
   plannerSync.revision = 0;
   plannerSync.cachedRevision = -1;
@@ -965,7 +973,7 @@ describe("assistant V2.3.5-B integration (discovery through CopilotKit)", () => 
           !line.includes("present_response"),
       );
     expect(selectionBullets).toEqual([
-      "- Pick the tool from the student's aim: browsing a list is search_catalog; choosing what to take, a subject or year's options, or anything shaped by constraints is discover_course_candidates. Combined fit needs propose_timetable_change, not individual fits; when reviews matter, pass reviewTerms in that call, not get_course_reviews per course.",
+      "- Pick the tool from the student's aim: browsing a list is search_catalog; choosing what to take, a subject or year's options, or anything shaped by constraints is discover_course_candidates. Combined fit needs propose_timetable_change, not individual fits; when reviews matter, pass reviewTerms in that call, not get_course_reviews per course. When discovery returns no candidates and examined.truncated is false, treat it as a complete no-match: name the constraints, suggest relaxing one, and do not repeat the same search or enumerate the subject to double-check. When reviewEvidence.read is 0, report missing evidence once—do not fan out to other candidates in that result. tradeoffs on a candidate mean preference compromises, not matches.",
     ]);
   }, 120_000);
 });

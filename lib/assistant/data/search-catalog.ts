@@ -6,6 +6,8 @@ import supabaseServer from "@/lib/supabase/server";
 
 import type { CountCoursesInput, SearchCatalogToolInput } from "../tool-schemas";
 
+import { readEquivalentPrefixPrimaries } from "./equivalent-prefix";
+
 const COURSE_COLUMNS =
   "New_code,courseTitleEng,courseTitleChi,Offering_Unit,Offering_Department,Credits,Is_Offered,equivalent_codes";
 
@@ -104,15 +106,21 @@ function applyFilters(builder: any, input: CourseQuery): any {
   return next;
 }
 
-function applyTerm(builder: any, input: CourseQuery): any {
+async function applySearchTerm(builder: any, input: CourseQuery, signal: AbortSignal): Promise<void> {
   const term = sanitizeSearchTerm(input.query);
-  if (!term) return builder;
+  if (!term) return;
 
+  const upper = term.toUpperCase();
   const filters = SEARCH_FIELDS[input.searchIn].map((field) => `${field}.ilike.%${term}%`).join(",");
-  const alias = /^[A-Za-z]{4}\d{4}$/.test(term)
-    ? `,equivalent_codes.cs.{${term.toUpperCase()}}`
-    : "";
-  return builder.or(`${filters}${alias}`);
+  let alias = /^[A-Za-z]{4}\d{4}$/.test(term) ? `,equivalent_codes.cs.{${upper}}` : "";
+  if (!alias && /^[A-Za-z]{4}\d{0,3}$/.test(term)) {
+    const primaries = await readEquivalentPrefixPrimaries(upper, signal);
+    if (primaries.length > 0) {
+      const quoted = primaries.map((code) => `"${code}"`).join(",");
+      alias = `,New_code.in.(${quoted})`;
+    }
+  }
+  builder.or(`${filters}${alias}`);
 }
 
 async function searchCoursesDirect(
@@ -122,7 +130,9 @@ async function searchCoursesDirect(
   const offset = (input.page - 1) * input.limit;
   const sortColumn = SORT_COLUMNS[input.sortBy];
 
-  const builder = await applyTerm(applyFilters(supabaseServer.from("course_catalog").select(COURSE_COLUMNS, { count: "exact" }), input), input)
+  const query = applyFilters(supabaseServer.from("course_catalog").select(COURSE_COLUMNS, { count: "exact" }), input);
+  await applySearchTerm(query, input, signal);
+  const builder = await query
     .order(sortColumn, { ascending: input.sortOrder === "asc" })
     .range(offset, offset + input.limit - 1)
     .abortSignal(signal);
@@ -188,7 +198,12 @@ export async function searchCatalogForAssistant(
 }
 
 async function countCoursesDirect(input: CountCoursesInput, signal: AbortSignal): Promise<number> {
-  const builder = await applyTerm(applyFilters(supabaseServer.from("course_catalog").select("*", { count: "exact", head: true }), input), input).abortSignal(signal);
+  const query = applyFilters(
+    supabaseServer.from("course_catalog").select("*", { count: "exact", head: true }),
+    input,
+  );
+  await applySearchTerm(query, input, signal);
+  const builder = await query.abortSignal(signal);
 
   if (builder.error) throw new McpToolError("temporarily_unavailable");
   return typeof builder.count === "number" && builder.count >= 0 ? builder.count : 0;

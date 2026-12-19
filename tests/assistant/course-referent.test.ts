@@ -153,11 +153,10 @@ describe("resolveCourseReferent", () => {
     });
   });
 
-  it("asks when it has no prior course", () => {
+  it("binds it to the page course when no prior course exists in chat", () => {
     expect(resolve("When are its classes?", { page: page("CISC3014") })).toEqual({
-      kind: "ambiguous",
-      reason: "no_prior_course",
-      ask: "Which course do you mean?",
+      kind: "page",
+      courseCode: "CISC3014",
     });
   });
 
@@ -188,6 +187,52 @@ describe("resolveCourseReferent", () => {
     expect(resolve("Compare it with CISC2001.", { page: page("CISC3014"), priorCourseCodes: ["APAC2000"] })).toEqual({
       kind: "multiple",
       explicitCodes: ["CISC2001"],
+      companionCourseCode: "APAC2000",
+    });
+  });
+
+  it("allows both sides of a compare-it-with turn through the guard", () => {
+    const referent = {
+      kind: "multiple" as const,
+      explicitCodes: ["CISC2001"],
+      companionCourseCode: "APAC2000",
+    };
+    expect(bindCourseToolArgs(referent, "get_course", { code: "APAC2000" })).toEqual({
+      action: "passthrough",
+      args: { code: "APAC2000" },
+    });
+    expect(bindCourseToolArgs(referent, "get_course", { code: "CISC2001" })).toEqual({
+      action: "passthrough",
+      args: { code: "CISC2001" },
+    });
+  });
+
+  it("allows a primary code during a comparison when the old code was named", () => {
+    const canonical = (code: string) => (code === "CISC2005" || code === "CSCI2005" ? "CSCI2005" : code);
+    expect(
+      bindCourseToolArgs(
+        { kind: "multiple", explicitCodes: ["CISC2005", "CISC2001"] },
+        "get_course_reviews",
+        { code: "CSCI2005", instructor: "XU HUANLE" },
+        { canonicalCode: canonical },
+      ),
+    ).toEqual({
+      action: "passthrough",
+      args: { code: "CSCI2005", instructor: "XU HUANLE" },
+    });
+  });
+
+  it("treats one named course plus who teaches it as explicit, not multiple", () => {
+    expect(resolve("Is CISC2005 hard? Who teaches it this sem?")).toEqual({
+      kind: "explicit",
+      courseCode: "CISC2005",
+    });
+  });
+
+  it("treats one named course plus its as explicit when not a comparison", () => {
+    expect(resolve("Tell me about GEST1006 and its workload")).toEqual({
+      kind: "explicit",
+      courseCode: "GEST1006",
     });
   });
 
@@ -610,15 +655,52 @@ describe("bindCourseToolArgs", () => {
 
   it("rewrites the page code when the message named a course", () => {
     expect(
-      bindCourseToolArgs({ kind: "explicit", courseCode: "APAC2000" }, "get_course_sections", {
-        code: "CISC3014",
-        instructor: "CHAN TAI MAN",
-      }),
+      bindCourseToolArgs(
+        { kind: "explicit", courseCode: "APAC2000" },
+        "get_course_sections",
+        { code: "CISC3014", instructor: "CHAN TAI MAN" },
+        { pageCourseCode: "CISC3014" },
+      ),
     ).toEqual({
       action: "rewrite",
       args: { code: "APAC2000", instructor: "CHAN TAI MAN" },
     });
   });
+
+  it("does not rewrite an alternative course after the student named one failed course", () => {
+    expect(
+      bindCourseToolArgs({ kind: "explicit", courseCode: "GEST1001" }, "get_course_reviews", {
+        code: "GEST1006",
+        instructor: "WU IOK KUAN",
+      }),
+    ).toEqual({
+      action: "passthrough",
+      args: { code: "GEST1006", instructor: "WU IOK KUAN" },
+    });
+  });
+
+  it("does not rewrite discovery follow-ups onto the originally named course", () => {
+    expect(bindCourseToolArgs({ kind: "explicit", courseCode: "ECON1003" }, "get_course", { code: "ECON3000" })).toEqual({
+      action: "passthrough",
+      args: { code: "ECON3000" },
+    });
+  });
+
+  it("treats a primary code as the same course as the explicit old code", () => {
+    const canonical = (code: string) => (code === "CISC2005" || code === "CSCI2005" ? "CSCI2005" : code);
+    expect(
+      bindCourseToolArgs(
+        { kind: "explicit", courseCode: "CISC2005" },
+        "get_course_reviews",
+        { code: "CSCI2005", instructor: "XU HUANLE" },
+        { canonicalCode: canonical },
+      ),
+    ).toEqual({
+      action: "passthrough",
+      args: { code: "CSCI2005", instructor: "XU HUANLE" },
+    });
+  });
+
 
   it("leaves a matching code and non-course tools alone", () => {
     expect(bindCourseToolArgs({ kind: "page", courseCode: "CISC3014" }, "get_course", { code: "cisc3014" })).toEqual({

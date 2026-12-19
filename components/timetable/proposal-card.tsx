@@ -358,18 +358,20 @@ export default function ProposalCard({
       )}
 
       <footer className="space-y-2 border-t border-border pt-2">
-        <p role="status" className="text-xs text-muted-foreground">
-          {status === "saved" ? (
-            <Bilingual
-              copy={{
-                en: `Saved to ${targetPlan?.name ?? "your timetable"}.`,
-                zh: `已儲存到 ${targetPlan?.name ?? "你的課表"}。`,
-              }}
-            />
-          ) : status === "too_many" ? null : (
-            <Bilingual copy={STATUS_TEXT[status]} />
-          )}
-        </p>
+        {status !== "pending" && status !== "too_many" && (
+          <p role="status" className="text-xs text-muted-foreground">
+            {status === "saved" ? (
+              <Bilingual
+                copy={{
+                  en: `Saved to ${targetPlan?.name ?? "your timetable"}.`,
+                  zh: `已儲存到 ${targetPlan?.name ?? "你的課表"}。`,
+                }}
+              />
+            ) : (
+              <Bilingual copy={STATUS_TEXT[status]} />
+            )}
+          </p>
+        )}
         {status === "pending" && (
           <div className="flex gap-2">
             <Button size="sm" onClick={approve}>

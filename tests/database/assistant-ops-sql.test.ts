@@ -14,6 +14,14 @@ const macauAnalyticsMigration = readFileSync(
   "supabase/migrations/20261219_assistant_usage_macau_analytics.sql",
   "utf8",
 );
+const productTelemetryMigration = readFileSync(
+  "supabase/migrations/20261220_assistant_product_telemetry.sql",
+  "utf8",
+);
+const assistantReportsMigration = readFileSync(
+  "supabase/migrations/20261220_assistant_reports.sql",
+  "utf8",
+);
 const snapshot = readFileSync("supabase/schema.sql", "utf8");
 
 describe("assistant admin ops migration", () => {
@@ -95,6 +103,29 @@ describe("assistant usage macau analytics migration", () => {
     expect(macauAnalyticsMigration).toContain("assistant_usage_hourly");
     expect(snapshot).toContain("assistant_usage_product_stats");
     expect(snapshot).toContain("assistant_usage_hourly");
+  });
+});
+
+describe("assistant product telemetry migration", () => {
+  it("adds learning columns and RPC without prompt fields", () => {
+    expect(productTelemetryMigration).toContain("tool_names text[]");
+    expect(productTelemetryMigration).toContain("assistant_usage_learning_stats");
+    expect(productTelemetryMigration).not.toMatch(/\bprompt\b/i);
+    expect(snapshot).toContain("assistant_usage_learning_stats");
+    expect(snapshot).toContain("first_text_ms");
+  });
+});
+
+describe("assistant reports migration", () => {
+  it("isolates consented reports from comment reports", () => {
+    expect(assistantReportsMigration).toContain("create table if not exists public.assistant_reports");
+    expect(assistantReportsMigration).toContain("transcript jsonb");
+    expect(assistantReportsMigration).toContain("prune_assistant_reports");
+    expect(assistantReportsMigration).toContain(
+      "revoke all on public.assistant_reports from public, anon, authenticated",
+    );
+    expect(snapshot).toContain("assistant_reports");
+    expect(snapshot).toContain("prune_assistant_reports");
   });
 });
 

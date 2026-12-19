@@ -228,6 +228,11 @@ export default function AssistantUsageClient({ initial }: { initial: AssistantUs
         <Panel title="Performance">
           <Metric label="Duration p50" value={durationMs(summary.product.durationP50Ms)} />
           <Metric
+            label="First answer p50"
+            value={durationMs(summary.learning.firstTextP50Ms)}
+            title="Time to the first answer text in a completed run."
+          />
+          <Metric
             label="Provider failures"
             value={`${number(summary.totals.providerErrors)} / ${days}d`}
           />
@@ -237,6 +242,71 @@ export default function AssistantUsageClient({ initial }: { initial: AssistantUs
             value={`${number(summary.totals.inputTokens)} / ${number(summary.totals.outputTokens)}`}
           />
         </Panel>
+      </div>
+
+      <div className="mt-2 rounded-md border px-2.5 py-2">
+        <h3 className="text-xs font-medium text-foreground">Product signals</h3>
+        <p className="mt-0.5 text-[11px] text-muted-foreground">
+          Measured from completed runs in the selected window. Stops and return visits stay under Adoption
+          and are inferred, not satisfaction.
+        </p>
+        <dl className="mt-2 grid gap-2 md:grid-cols-2">
+          <div>
+            <Metric
+              label="First answer p95"
+              value={durationMs(summary.learning.firstTextP95Ms)}
+              title="End-to-end duration p95 stays in the KPI row above."
+            />
+            <Metric
+              label="First activity p50"
+              value={durationMs(summary.learning.firstActivityP50Ms)}
+              title="First tool trace or answer text from run start."
+            />
+            <Metric
+              label="Completed without answer text"
+              value={number(summary.learning.completedNoText)}
+            />
+            <Metric
+              label="Same-turn replays"
+              value={number(summary.learning.replayRuns)}
+              title="Uncharged reruns on the same turn (inferred friction)."
+            />
+            <Metric label="Tool continuations" value={number(summary.learning.continuationRuns)} />
+          </div>
+          <div>
+            <div className="text-[11px] font-medium text-muted-foreground">Tool usage (runs)</div>
+            <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto text-xs">
+              {Object.entries(summary.learning.toolRunCounts)
+                .sort((left, right) => right[1] - left[1])
+                .slice(0, 12)
+                .map(([tool, runs]) => (
+                  <li key={tool} className="flex justify-between gap-2 tabular-nums">
+                    <span className="truncate font-mono text-[11px]">{tool}</span>
+                    <span>{runs.toLocaleString("en-US")}</span>
+                  </li>
+                ))}
+              {Object.keys(summary.learning.toolRunCounts).length === 0 ? (
+                <li className="text-muted-foreground">No tool names recorded yet.</li>
+              ) : null}
+            </ul>
+            <div className="mt-2 text-[11px] font-medium text-muted-foreground">Tool outcomes</div>
+            <ul className="mt-1 flex flex-wrap gap-1.5 text-[11px]">
+              {Object.entries(summary.learning.outcomeTotals)
+                .sort((left, right) => right[1] - left[1])
+                .map(([outcome, total]) => (
+                  <li
+                    key={outcome}
+                    className="rounded border border-border bg-background px-1.5 py-0.5 tabular-nums"
+                  >
+                    {outcome}: {total.toLocaleString("en-US")}
+                  </li>
+                ))}
+              {Object.keys(summary.learning.outcomeTotals).length === 0 ? (
+                <li className="text-muted-foreground">No outcome classes yet.</li>
+              ) : null}
+            </ul>
+          </div>
+        </dl>
       </div>
 
       <AssistantUsageCharts

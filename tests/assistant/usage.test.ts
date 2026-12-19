@@ -56,9 +56,22 @@ const dailyRow = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+const learningRow = {
+  first_text_p50_ms: 2_000,
+  first_text_p95_ms: 5_000,
+  first_activity_p50_ms: 500,
+  first_activity_p95_ms: 1_500,
+  completed_no_text: 1,
+  replay_runs: 2,
+  continuation_runs: 3,
+  tool_run_counts: { get_course: 4 },
+  outcome_totals: { ok: 5, not_found: 1 },
+};
+
 function mockRpc(payload: {
   daily?: unknown[];
   product?: unknown[];
+  learning?: unknown[];
   hourly?: unknown[];
   error?: { message: string; code?: string } | null;
 }) {
@@ -69,6 +82,9 @@ function mockRpc(payload: {
     }
     if (name === "assistant_usage_product_stats") {
       return { data: payload.product ?? [productRow], error: null };
+    }
+    if (name === "assistant_usage_learning_stats") {
+      return { data: payload.learning ?? [learningRow], error: null };
     }
     if (name === "assistant_usage_hourly") {
       return { data: payload.hourly ?? [], error: null };
@@ -141,6 +157,7 @@ describe("readAssistantUsageSummary", () => {
     await readAssistantUsageSummary(new Date("2026-10-28T12:00:00.000Z"), { days: 30 });
     expect(rpc).toHaveBeenCalledWith("assistant_usage_daily", { target_days: 30 });
     expect(rpc).toHaveBeenCalledWith("assistant_usage_product_stats", { target_days: 30 });
+    expect(rpc).toHaveBeenCalledWith("assistant_usage_learning_stats", { target_days: 30 });
     expect(rpc).toHaveBeenCalledWith("assistant_usage_hourly", { target_hours: 48 });
   });
 
@@ -188,6 +205,11 @@ describe("readAssistantUsageSummary", () => {
       uniqueUsers: 5,
       returningUsers: 2,
       cacheHitRate: 0.7,
+    });
+    expect(summary.learning).toMatchObject({
+      firstTextP50Ms: 2_000,
+      completedNoText: 1,
+      toolRunCounts: { get_course: 4 },
     });
     expect(summary.generatedAt).toBe("2026-10-28T12:00:00.000Z");
     expect(summary.recording).toEqual({ status: "live" });

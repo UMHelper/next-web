@@ -5,6 +5,7 @@ import { memo, useMemo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import { marked, type Token, type Tokens } from "marked";
 
+import { resolveChatLinkHref } from "@/lib/assistant/chat-link";
 import { cn } from "@/lib/utils";
 
 const linkClass =
@@ -31,14 +32,15 @@ const components: Components = {
   ),
   a: ({ node: _node, href, className, children, ...props }) => {
     const merged = cn(linkClass, className);
-    if (href?.startsWith("/")) {
+    const inAppHref = resolveChatLinkHref(href);
+    if (inAppHref) {
       return (
-        <Link href={href} className={merged}>
+        <Link href={inAppHref} className={merged}>
           {children}
         </Link>
       );
     }
-    const external = Boolean(href && /^https?:\/\//.test(href));
+    const external = Boolean(href && /^https?:\/\//i.test(href.trim()));
     return (
       <a
         {...props}

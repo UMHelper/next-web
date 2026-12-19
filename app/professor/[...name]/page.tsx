@@ -1,5 +1,6 @@
 import React, { Suspense } from 'react';
 
+import { AssistantHeaderAsk } from '@/components/assistant/assistant-header-ask';
 import { CourseGridSkeleton } from '@/components/loading-skeletons';
 import { Masonry } from '@/components/masonry';
 import { ProfCourseCard } from '@/components/prof-card';
@@ -57,10 +58,11 @@ const ProfessorPage = async ({ params }: ProfessorPageProps) => {
     return (
         <>
             <div className='bg-gradient-to-r from-brand-from to-brand-to text-white p-3'>
-                <div className='max-w-screen-xl mx-auto p-4'>
+                <div className='max-w-screen-xl mx-auto flex flex-col gap-4 p-4 md:flex-row md:items-center md:justify-between'>
                     <div className='break-words text-3xl font-semibold'>
                         {prof_name.toUpperCase().replaceAll("%20", " ").replaceAll('%24', '/')}
                     </div>
+                    <AssistantHeaderAsk />
                 </div>
             </div>
             <Suspense fallback={<CourseGridSkeleton count={6} />}>

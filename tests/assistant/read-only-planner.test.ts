@@ -63,9 +63,17 @@ describe("assistant read-only planner guard", () => {
     const files = roots.flatMap((root) => listSourceFiles(root));
     expect(files.length).toBeGreaterThan(0);
 
+    const PLAN_SWITCHER_FILE = /assistant-context-strip\.tsx$/;
+    const PLAN_CONTEXT_HOOK = /use-assistant-planner-context\.ts$/;
+
     for (const file of files) {
       const content = readFileSync(file, "utf8");
-      expect(content, file).not.toMatch(MUTATOR_PATTERN);
+      if (!PLAN_SWITCHER_FILE.test(file) && !PLAN_CONTEXT_HOOK.test(file)) {
+        expect(content, file).not.toMatch(MUTATOR_PATTERN);
+      } else if (content.match(MUTATOR_PATTERN)) {
+        const hits = [...content.matchAll(new RegExp(MUTATOR_PATTERN, "g"))].map((match) => match[0]);
+        expect(hits.every((hit) => hit === "setActivePlan"), file).toBe(true);
+      }
       expect(content, file).not.toMatch(TIMETABLE_CLIENT_PATTERN);
       expect(content, file).not.toMatch(PLANS_API_PATTERN);
     }
@@ -79,7 +87,15 @@ describe("assistant read-only planner guard", () => {
   });
 
   it("reaches planner writes only through the approval card", () => {
-    const allowed = new Set(["planner-provider", "week-grid", "proposal-card"]);
+    const allowed = new Set([
+      "planner-provider",
+      "week-grid",
+      "proposal-card",
+    ]);
+    const allowedAssistantPlannerFiles = new Set([
+      "use-assistant-planner-context",
+      "use-assistant-planner-hint",
+    ]);
     const files = [join(process.cwd(), "lib/assistant"), join(process.cwd(), "components/assistant")].flatMap(
       (root) => listSourceFiles(root),
     );
@@ -88,7 +104,10 @@ describe("assistant read-only planner guard", () => {
       const pattern = /from "@\/components\/timetable\/([\w-]+)"/g;
       let match: RegExpExecArray | null;
       while ((match = pattern.exec(content)) !== null) {
-        expect(allowed.has(match[1]), `${file} imports components/timetable/${match[1]}`).toBe(true);
+        const ok =
+          allowed.has(match[1]) ||
+          (file.includes("components/assistant") && allowedAssistantPlannerFiles.has(match[1]));
+        expect(ok, `${file} imports components/timetable/${match[1]}`).toBe(true);
       }
     }
   });

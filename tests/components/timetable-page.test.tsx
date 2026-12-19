@@ -11,7 +11,15 @@ const { useUserMock, usePathnameMock, plannerMock, toastErrorMock } = vi.hoisted
 
 vi.mock("@clerk/nextjs", () => ({
   useUser: useUserMock,
+  useAuth: () => {
+    const user = useUserMock();
+    return { isLoaded: user.isLoaded, isSignedIn: user.isSignedIn };
+  },
   SignInButton: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+
+vi.mock("@/lib/clerk/open-sign-in-modal", () => ({
+  useOpenSignInModal: () => vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({

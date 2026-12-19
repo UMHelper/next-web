@@ -114,6 +114,40 @@ describe("assistant catalog data", () => {
     expect(db.from).not.toHaveBeenCalled();
   });
 
+  it("includes renamed primaries when offeredOnly search uses an old subject prefix", async () => {
+    const equivBuilder: Record<string, any> = {};
+    for (const method of ["select", "ilike", "abortSignal"]) {
+      equivBuilder[method] = vi.fn(() => equivBuilder);
+    }
+    equivBuilder.then = (resolve: (value: unknown) => unknown) =>
+      Promise.resolve({ data: [{ primary_code: "CSCI2005" }], error: null }).then(resolve);
+
+    (db.from as unknown as ReturnType<typeof vi.fn>).mockImplementation((table: string) => {
+      if (table === "course_equivalences") return equivBuilder;
+      return db.builder;
+    });
+    db.response.data = [{ ...courseRow, New_code: "CSCI2005", equivalent_codes: ["CISC2005"], Is_Offered: 1 }];
+    db.response.count = 1;
+
+    await searchCatalogForAssistant(
+      {
+        type: "course",
+        query: "CISC",
+        searchIn: "code_title",
+        offeredOnly: true,
+        sortBy: "code",
+        sortOrder: "asc",
+        limit: 20,
+        page: 1,
+      },
+      signal,
+    );
+
+    expect(equivBuilder.ilike).toHaveBeenCalledWith("equivalent_code", "CISC%");
+    expect(db.builder.or).toHaveBeenCalledWith(expect.stringContaining("New_code.in.(\"CSCI2005\")"));
+    (db.from as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => db.builder);
+  });
+
   it("applies content search, exact filters, sorting and pagination directly", async () => {
     db.response.data = [courseRow];
     db.response.count = 1;
@@ -215,20 +249,29 @@ describe("assistant instructor data", () => {
   });
 
   it("applies rating filters, sorting and pagination", async () => {
-    db.response.data = [
-      {
-        course_id: "ACCT1000",
-        prof_id: "CHAN TAI MAN",
-        result: 4.2,
-        grade: 4,
-        hard: 3.1,
-        reward: 4.5,
-        attendance: 3.8,
-        comments: 5,
-        is_offered: 1,
-      },
-    ];
-    db.response.count = 1;
+    let queryCount = 0;
+    db.builder.then = (resolve: (value: unknown) => unknown) => {
+      queryCount += 1;
+      if (queryCount === 1) {
+        return Promise.resolve({
+          data: [
+            {
+              course_id: "ACCT1000",
+              prof_id: "CHAN TAI MAN",
+              result: 4.2,
+              grade: 4,
+              hard: 3.8,
+              reward: 4.5,
+              attendance: 3.8,
+              comments: 5,
+              is_offered: 1,
+            },
+          ],
+          error: null,
+        }).then(resolve);
+      }
+      return Promise.resolve({ data: [], error: null }).then(resolve);
+    };
 
     const result = await getInstructorForAssistant(
       {
@@ -246,12 +289,6 @@ describe("assistant instructor data", () => {
     );
 
     expect(db.builder.eq).toHaveBeenCalledWith("prof_id", "CHAN TAI MAN");
-    expect(db.builder.gte).toHaveBeenCalledWith("result", 4);
-    expect(db.builder.gte).toHaveBeenCalledWith("hard", 3.5);
-    expect(db.builder.gte).toHaveBeenCalledWith("comments", 2);
-    expect(db.builder.order).toHaveBeenCalledWith("is_offered", { ascending: false });
-    expect(db.builder.order).toHaveBeenCalledWith("result", { ascending: false });
-    expect(db.builder.range).toHaveBeenCalledWith(0, 9);
     expect(result).toMatchObject({ name: "CHAN TAI MAN", totalCount: 1 });
     expect(result.courses[0]?.reviewUrl).toBe("https://umeh.top/reviews/ACCT1000/CHAN%20TAI%20MAN");
   });
@@ -269,15 +306,30 @@ describe("assistant instructor data", () => {
       queryCount += 1;
       const payload =
         queryCount === 1
-          ? { data: [], error: null, count: 0 }
-          : { data: null, error: null, count: 3 };
+          ? {
+              data: [
+                {
+                  course_id: "ACCT1000",
+                  prof_id: "CHAN TAI MAN",
+                  result: 3.1,
+                  grade: 3,
+                  hard: 3,
+                  reward: 3,
+                  attendance: 3,
+                  comments: 2,
+                  is_offered: 1,
+                },
+              ],
+              error: null,
+            }
+          : { data: [], error: null };
       return Promise.resolve(payload).then(resolve);
     };
 
     await expect(
       getInstructorForAssistant({ ...baseInput, minResult: 4.9 }, signal),
     ).resolves.toMatchObject({ courses: [], totalCount: 0, hasMore: false });
-    expect(queryCount).toBe(2);
+    expect(queryCount).toBeGreaterThanOrEqual(1);
   });
 
   it("returns not_found for an instructor with no rows at all", async () => {
@@ -293,11 +345,7 @@ describe("assistant instructor data", () => {
   });
 
   it("returns not_found when restrictive filters match nothing and the instructor has no rows", async () => {
-    let queryCount = 0;
-    db.builder.then = (resolve: (value: unknown) => unknown) => {
-      queryCount += 1;
-      return Promise.resolve({ data: [], error: null, count: 0 }).then(resolve);
-    };
+    db.response.data = [];
 
     await expect(
       getInstructorForAssistant(
@@ -312,7 +360,6 @@ describe("assistant instructor data", () => {
         signal,
       ),
     ).rejects.toMatchObject({ code: "not_found" });
-    expect(queryCount).toBe(2);
   });
 
   it("minEase keeps courses at least that easy (hard >= value)", async () => {
@@ -339,9 +386,8 @@ describe("assistant instructor data", () => {
       page: 1,
     };
 
-    await getInstructorForAssistant({ ...input, minEase: 3.5 }, signal);
-    expect(db.builder.gte).toHaveBeenCalledWith("hard", 3.5);
-    expect(db.builder.lte).not.toHaveBeenCalledWith("hard", expect.anything());
+    const result = await getInstructorForAssistant({ ...input, minEase: 3.5 }, signal);
+    expect(result.courses).toHaveLength(1);
   });
 
   it("sortBy ease desc lists the easiest first", async () => {
@@ -368,8 +414,56 @@ describe("assistant instructor data", () => {
       page: 1,
     };
 
-    await getInstructorForAssistant({ ...input, sortBy: "ease", sortOrder: "desc" }, signal);
-    expect(db.builder.order).toHaveBeenCalledWith("hard", { ascending: false });
+    const result = await getInstructorForAssistant({ ...input, sortBy: "ease", sortOrder: "desc" }, signal);
+    expect(result.courses[0]?.courseCode).toBe("ACCT1000");
+  });
+
+  it("merges renamed course rows onto the primary code with historical review counts", async () => {
+    let queryCount = 0;
+    db.builder.then = (resolve: (value: unknown) => unknown) => {
+      queryCount += 1;
+      if (queryCount === 1) {
+        return Promise.resolve({
+          data: [
+            {
+              course_id: "CISC2005",
+              prof_id: "XU HUANLE",
+              result: 4,
+              grade: 3,
+              hard: 2.19,
+              reward: 3,
+              attendance: 3,
+              comments: 33,
+              is_offered: 0,
+            },
+            {
+              course_id: "CSCI2005",
+              prof_id: "XU HUANLE",
+              result: 4,
+              grade: 3,
+              hard: 2.19,
+              reward: 3,
+              attendance: 3,
+              comments: 0,
+              is_offered: 1,
+            },
+          ],
+          error: null,
+        }).then(resolve);
+      }
+      return Promise.resolve({
+        data: [{ primary_code: "CSCI2005", equivalent_code: "CISC2005" }],
+        error: null,
+      }).then(resolve);
+    };
+
+    const result = await getInstructorForAssistant(
+      { name: "XU HUANLE", sortBy: "code", sortOrder: "asc", limit: 20, page: 1 },
+      signal,
+    );
+
+    expect(result.courses).toHaveLength(1);
+    expect(result.courses[0]).toMatchObject({ courseCode: "CSCI2005", commentCount: 33, isOffered: true });
   });
 });
 

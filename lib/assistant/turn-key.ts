@@ -12,6 +12,10 @@ export type TurnIdentity = {
 
 const digest = (value: string) => createHash("sha256").update(value).digest("hex").slice(0, 32);
 
+export function hashThreadId(threadId: string): string {
+  return digest(threadId);
+}
+
 function turnContentKey(turn: RunMessage | undefined, messages: RunMessage[]): string {
   if (turn) return JSON.stringify(turn.content ?? "");
   return JSON.stringify(messages.map((message) => message.content ?? ""));

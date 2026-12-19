@@ -2,7 +2,7 @@ import {
   conflictFitForSection,
   conflictsForCandidate,
 } from "@/lib/assistant/check-plan-conflicts";
-import { NOT_AVAILABLE_ON_SITE, RATING_SCALE_NOTE } from "@/lib/assistant/academic-facts";
+import { NOT_AVAILABLE_ON_SITE } from "@/lib/assistant/academic-facts";
 import type { loadDiscoveryPool, loadReviewTexts } from "@/lib/assistant/data/discovery";
 import { evaluateTimeRules, type RuleOutcome } from "@/lib/assistant/discovery/constraints";
 import {
@@ -73,14 +73,29 @@ export const defaultDiscoveryDeps: DiscoveryDeps = {
     ),
 };
 
-const DISCOVERY_NOTES = [
-  "required.noClash checks each returned section against the saved plan separately; two individually compatible sections can still clash—use propose_timetable_change for a combined check.",
-  "mutualClashes lists overlaps among the returned best sections only; it is not proof they all fit together.",
-  "Ratings are past students' reports for this instructor's offering of the course.",
-  "The site has no official exam format, prerequisite, seat or workload data.",
-  "suggestedYear is a catalog hint only; it is not official registration eligibility.",
-  "When examined.truncated is true, the search covered a bounded slice of matching courses—not every match was evaluated.",
-] as const;
+const NO_CLASH_NOTE =
+  "required.noClash checks each returned section against the saved plan separately; two individually compatible sections can still clash—use propose_timetable_change for a combined check.";
+const MUTUAL_CLASHES_NOTE =
+  "mutualClashes lists overlaps among the returned best sections only; it is not proof they all fit together.";
+const RATINGS_NOTE = "Ratings are past students' reports for this instructor's offering of the course.";
+const TRUNCATED_POOL_NOTE =
+  "When examined.truncated is true, the search covered a bounded slice of matching courses—not every match was evaluated.";
+const SUGGESTED_YEAR_NOTE =
+  "suggestedYear is a catalog hint only; it is not official registration eligibility.";
+
+function standingDiscoveryNotes(input: {
+  requiredNoClash: boolean;
+  hasCandidates: boolean;
+  truncatedPool: boolean;
+  scopeUsesSuggestedYear: boolean;
+}): string[] {
+  const notes: string[] = [RATINGS_NOTE];
+  if (input.requiredNoClash) notes.push(NO_CLASH_NOTE);
+  if (input.hasCandidates) notes.push(MUTUAL_CLASHES_NOTE);
+  if (input.scopeUsesSuggestedYear) notes.push(SUGGESTED_YEAR_NOTE);
+  if (input.truncatedPool) notes.push(TRUNCATED_POOL_NOTE);
+  return notes;
+}
 
 const REVIEW_EVIDENCE_NOTE =
   "reviewEvidence.status: evidence found a review term match; no_relevant_evidence finished without a match; incomplete means the search finished but some review text was not read (unreadable, capped or truncated); unavailable means the review read failed. When read is 0, do not call get_course_reviews for any candidate in this result—report the missing evidence once instead. reviewCount is 0 means the course has no review text; it is not proof that no reviews or midterms exist. A missing term is not proof about exams, workload or grading.";
@@ -912,7 +927,6 @@ export async function runDiscoverCourseCandidates(
       ...(discoveryPool.topicFallback !== undefined ? { topicFallback: discoveryPool.topicFallback } : {}),
       ...(discoveryPool.topicTier !== undefined ? { topicTier: discoveryPool.topicTier } : {}),
     },
-    ratingScale: { ...RATING_SCALE_NOTE },
     excluded: {
       alreadyInPlan,
       excludedCodes: discoveryPool.excludedCodesMatched,
@@ -926,7 +940,12 @@ export async function runDiscoverCourseCandidates(
     mutualClashes: mutualClashes(candidates),
     ranking: RANKING_NOTE,
     notes: [
-      ...DISCOVERY_NOTES,
+      ...standingDiscoveryNotes({
+        requiredNoClash: Boolean(parsed.data.required?.noClash),
+        hasCandidates: publicCandidates.length > 0,
+        truncatedPool: discoveryPool.truncated,
+        scopeUsesSuggestedYear: parsed.data.scope?.maxSuggestedYear !== undefined,
+      }),
       ...(parsed.data.reviewTerms?.length ? [REVIEW_EVIDENCE_NOTE] : []),
       ...(parsed.data.preferred && Object.keys(parsed.data.preferred).length > 0
         ? [PREFERENCE_NOTE]

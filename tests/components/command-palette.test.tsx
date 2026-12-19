@@ -111,7 +111,11 @@ describe("CommandPalette", () => {
     const ask = screen.getByRole("option", { name: /Ask AI/ });
     fireEvent.click(ask);
 
-    expect(openAssistant).toHaveBeenCalledWith({ prompt: "給分好嗎", autoSend: true });
+    expect(openAssistant).toHaveBeenCalledWith({
+      prompt: "給分好嗎",
+      autoSend: true,
+      entryPoint: "palette_ask",
+    });
   });
 
   it("does not restore focus to the search trigger after Ask AI", async () => {
@@ -127,7 +131,11 @@ describe("CommandPalette", () => {
     fireEvent.click(screen.getByRole("option", { name: /Ask AI/ }));
 
     await waitFor(() => expect(screen.queryByPlaceholderText("Search courses, instructors, pages…")).toBeNull());
-    expect(openAssistant).toHaveBeenCalledWith({ prompt: "ACCT", autoSend: true });
+    expect(openAssistant).toHaveBeenCalledWith({
+      prompt: "ACCT",
+      autoSend: true,
+      entryPoint: "palette_ask",
+    });
     expect(document.activeElement).not.toBe(searchTrigger);
   });
 
