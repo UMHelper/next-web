@@ -41,6 +41,7 @@ export default function AssistantChat({
   onClearNotice,
   panelRef,
   panelOpen,
+  openToken,
   initialPrompt,
   autoSend,
   onPromptConsumed,
@@ -50,6 +51,7 @@ export default function AssistantChat({
   onClearNotice: () => void;
   panelRef?: RefCallback<HTMLElement>;
   panelOpen?: boolean;
+  openToken?: number;
   initialPrompt?: string | null;
   autoSend?: boolean;
   onPromptConsumed?: () => void;
@@ -221,6 +223,7 @@ export default function AssistantChat({
     <AssistantChatView
       panelRef={panelRef}
       panelOpen={panelOpen}
+      openToken={openToken}
       messages={agent.messages}
       suggestions={suggestionList}
       isRunning={agent.isRunning}
