@@ -30,6 +30,6 @@ describe("sitemap data", () => {
   });
 
   it("returns the configured last-updated date", async () => {
-    await expect(getSitemapLastModified()).resolves.toEqual(new Date("2026-09-01T00:00:00.000Z"));
+    await expect(getSitemapLastModified()).resolves.toEqual(new Date("2026-09-01T00:00:00+08:00"));
   });
 });

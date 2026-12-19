@@ -39,7 +39,6 @@ import { useVisibleBlocks } from "./use-visible-blocks";
 import { useConflictVerification } from "./use-conflict-verification";
 import { useNavigateTool } from "./use-navigate-tool";
 
-// FloatingPlanner keys its offset off this attribute; the name is repeated literally in its Tailwind classes.
 const OPEN_ATTRIBUTE = "data-assistant-open";
 
 const SUGGESTIONS = {
@@ -201,6 +200,7 @@ export default function AssistantPanel({
                 <AssistantChat
                   panelRef={attachPanel}
                   panelOpen={open}
+                  openToken={openToken}
                   initialPrompt={initialPrompt}
                   autoSend={autoSend}
                   onPromptConsumed={onPromptConsumed}
