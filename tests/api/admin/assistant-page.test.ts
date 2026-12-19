@@ -38,19 +38,37 @@ const effective = {
 
 const usage = {
   generatedAt: "2026-10-28T12:00:00.000Z",
+  timezone: "Asia/Macau" as const,
   recording: { status: "live" as const },
   limits: { perHour: 30, perDay: 200 },
   current: { chargedTurnsHour: 0, chargedTurnsDay: 0, denialsToday: 0 },
   totals: {
-    accepted: 0,
+    unfinishedRuns: 0,
     completed: 0,
     providerErrors: 0,
+    clientAborted: 0,
+    executionLimit: 0,
     denied: 0,
     rejected: 0,
     inputTokens: null,
+    cachedInputTokens: null,
     outputTokens: null,
+    modelMs: 0,
+  },
+  product: {
+    uniqueUsers: 0,
+    returningUsers: 0,
+    threadsTotal: 0,
+    threadsMultiRun: 0,
+    clientAborted: 0,
+    executionLimit: 0,
+    durationP50Ms: null,
+    durationP95Ms: null,
+    cacheHitRate: null,
+    providerErrors24h: 0,
   },
   daily: [],
+  hourly: [],
   cost: { estimate: true, configured: false, currency: "USD" },
 };
 
