@@ -13,37 +13,19 @@ import { GET } from "@/app/api/admin/assistant/usage/route";
 
 const summary = {
   generatedAt: "2026-10-28T12:00:00.000Z",
-  timezone: "Asia/Macau" as const,
   recording: { status: "live" as const },
   limits: { perHour: 30, perDay: 200 },
   current: { chargedTurnsHour: 2, chargedTurnsDay: 5, denialsToday: 0 },
   totals: {
-    unfinishedRuns: 1,
+    accepted: 5,
     completed: 4,
     providerErrors: 1,
-    clientAborted: 0,
-    executionLimit: 0,
     denied: 0,
     rejected: 0,
     inputTokens: 1_000,
-    cachedInputTokens: 500,
     outputTokens: 100,
-    modelMs: 4_000,
-  },
-  product: {
-    uniqueUsers: 2,
-    returningUsers: 0,
-    threadsTotal: 2,
-    threadsMultiRun: 0,
-    clientAborted: 0,
-    executionLimit: 0,
-    durationP50Ms: 2_000,
-    durationP95Ms: 3_000,
-    cacheHitRate: 0.5,
-    providerErrors24h: 0,
   },
   daily: [],
-  hourly: [],
   cost: { estimate: true, configured: false, currency: "USD" },
 };
 

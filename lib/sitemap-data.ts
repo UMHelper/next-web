@@ -1,14 +1,12 @@
 import { getAppConfig } from "@/lib/config/app-config";
 import { faculty, faculty_dept } from "@/lib/consant";
 import { absoluteUrl, buildCatalogPath } from "@/lib/site";
-import { parseMacauDateMidnight } from "@/lib/time/macau";
 
-const FALLBACK_LAST_MODIFIED = new Date("2026-08-15T00:00:00+08:00");
 
 function parseLastModified(value: string | null) {
-  if (!value) return FALLBACK_LAST_MODIFIED;
-  const parsed = parseMacauDateMidnight(value);
-  return parsed ?? FALLBACK_LAST_MODIFIED;
+  if (!value) return new Date("2026-08-15T00:00:00.000Z");
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return Number.isNaN(parsed.getTime()) ? new Date("2026-08-15T00:00:00.000Z") : parsed;
 }
 
 export async function getSitemapLastModified() {

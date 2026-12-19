@@ -21,10 +21,3 @@ export function invalidateAfterVoteWrite() {
   revalidateTag(CACHE_TAGS.course);
   revalidateTag(CACHE_TAGS.professor);
 }
-
-export function invalidateAfterAcademicDataUpdate() {
-  revalidateTag(CACHE_TAGS.course);
-  revalidateTag(CACHE_TAGS.catalog);
-  revalidateTag(CACHE_TAGS.professor);
-  revalidateTag(CACHE_TAGS.statistics);
-}

@@ -1,12 +1,22 @@
 "use client";
 
-import { type ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 
-import { useAssistantDesktopViewport } from "./use-assistant-desktop-viewport";
+// The 380px default sidebar leaves too little page below this width. This is a layout policy, not device detection.
+export const ASSISTANT_DESKTOP_QUERY = "(min-width: 1024px)";
 
-export { ASSISTANT_DESKTOP_QUERY } from "./use-assistant-desktop-viewport";
+function subscribe(onChange: () => void) {
+  const query = window.matchMedia(ASSISTANT_DESKTOP_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+const isDesktop = () => window.matchMedia(ASSISTANT_DESKTOP_QUERY).matches;
+
+// The server and the hydration pass both render nothing, so the first client frame always matches the HTML.
+const isDesktopOnServer = () => false;
 
 export default function DesktopAssistantGate({ children }: { children: ReactNode }) {
-  const desktop = useAssistantDesktopViewport();
+  const desktop = useSyncExternalStore(subscribe, isDesktop, isDesktopOnServer);
   return desktop ? <>{children}</> : null;
 }

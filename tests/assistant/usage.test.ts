@@ -24,62 +24,22 @@ function countQuery(result: {
   return builder;
 }
 
-const productRow = {
-  unique_users: 5,
-  returning_users: 2,
-  threads_total: 6,
-  threads_multi_run: 3,
-  client_aborted: 1,
-  execution_limit: 0,
-  duration_p50_ms: 3_000,
-  duration_p95_ms: 6_000,
-  input_tokens: 10_000,
-  cached_input_tokens: 7_000,
-  provider_errors_24h: 1,
-};
-
 const dailyRow = (overrides: Record<string, unknown> = {}) => ({
   day: "2026-10-27",
   accepted: 4,
   completed: 3,
   provider_errors: 1,
-  client_aborted: 0,
-  execution_limit: 0,
   denied: 2,
   rejected: 0,
   input_tokens: 1_000,
   cached_input_tokens: 400,
   output_tokens: 100,
-  model_ms: 9_000,
-  steps: 6,
-  tool_calls: 4,
   ...overrides,
 });
 
-function mockRpc(payload: {
-  daily?: unknown[];
-  product?: unknown[];
-  hourly?: unknown[];
-  error?: { message: string; code?: string } | null;
-}) {
-  rpc.mockImplementation((name: string) => {
-    if (payload.error) return { data: null, error: payload.error };
-    if (name === "assistant_usage_daily") {
-      return { data: payload.daily ?? [], error: null };
-    }
-    if (name === "assistant_usage_product_stats") {
-      return { data: payload.product ?? [productRow], error: null };
-    }
-    if (name === "assistant_usage_hourly") {
-      return { data: payload.hourly ?? [], error: null };
-    }
-    return { data: [], error: null };
-  });
-}
-
 beforeEach(() => {
   vi.clearAllMocks();
-  mockRpc({});
+  rpc.mockResolvedValue({ data: [], error: null });
   from.mockImplementation(() => countQuery({ count: 0, error: null }));
 });
 
@@ -137,28 +97,18 @@ describe("parseAssistantUsageDays", () => {
 });
 
 describe("readAssistantUsageSummary", () => {
-  it("passes the requested day window to the daily and product RPCs", async () => {
+  it("passes the requested day window to the RPC", async () => {
     await readAssistantUsageSummary(new Date("2026-10-28T12:00:00.000Z"), { days: 30 });
     expect(rpc).toHaveBeenCalledWith("assistant_usage_daily", { target_days: 30 });
-    expect(rpc).toHaveBeenCalledWith("assistant_usage_product_stats", { target_days: 30 });
-    expect(rpc).toHaveBeenCalledWith("assistant_usage_hourly", { target_hours: 48 });
   });
 
   it("groups daily rows and totals measured tokens", async () => {
-    mockRpc({
-      daily: [
+    rpc.mockResolvedValue({
+      data: [
         dailyRow(),
-        dailyRow({
-          day: "2026-10-28",
-          accepted: 1,
-          completed: 1,
-          provider_errors: 0,
-          denied: 0,
-          input_tokens: null,
-          cached_input_tokens: null,
-          output_tokens: null,
-        }),
+        dailyRow({ day: "2026-10-28", accepted: 1, completed: 1, provider_errors: 0, denied: 0, input_tokens: null, cached_input_tokens: null, output_tokens: null }),
       ],
+      error: null,
     });
     const counts = [6, 20, 3];
     from.mockImplementation(() => countQuery({ count: counts.shift() ?? 0, error: null }));
@@ -169,14 +119,9 @@ describe("readAssistantUsageSummary", () => {
     expect(summary.current).toEqual({ chargedTurnsHour: 6, chargedTurnsDay: 20, denialsToday: 3 });
     expect(summary.daily).toHaveLength(2);
     expect(summary.daily[0]).toMatchObject({ day: "2026-10-27", accepted: 4, providerErrors: 1, denied: 2 });
-    expect(summary.daily[1]).toMatchObject({
-      day: "2026-10-28",
-      isPartial: true,
-      inputTokens: null,
-      estimatedCostUsd: null,
-    });
+    expect(summary.daily[1]).toMatchObject({ day: "2026-10-28", inputTokens: null, estimatedCostUsd: null });
     expect(summary.totals).toMatchObject({
-      unfinishedRuns: 5,
+      accepted: 5,
       completed: 4,
       providerErrors: 1,
       denied: 2,
@@ -184,33 +129,8 @@ describe("readAssistantUsageSummary", () => {
       inputTokens: 1_000,
       outputTokens: 100,
     });
-    expect(summary.product).toMatchObject({
-      uniqueUsers: 5,
-      returningUsers: 2,
-      cacheHitRate: 0.7,
-    });
     expect(summary.generatedAt).toBe("2026-10-28T12:00:00.000Z");
     expect(summary.recording).toEqual({ status: "live" });
-  });
-
-  it("counts quota denials from Macau midnight", async () => {
-    const sinceIso: string[] = [];
-    from.mockImplementation(() => {
-      const builder = {
-        select: () => builder,
-        gte: (_column: string, since: string) => {
-          sinceIso.push(since);
-          return builder;
-        },
-        eq: () => builder,
-        then: (resolve: (value: unknown) => unknown) => Promise.resolve({ count: 0, error: null }).then(resolve),
-      };
-      return builder;
-    });
-
-    await readAssistantUsageSummary(new Date("2026-12-18T20:00:00.000Z"));
-
-    expect(sinceIso).toContain("2026-12-18T16:00:00.000Z");
   });
 
   it("reports dev quota bypass when DISABLE_RATE_LIMIT is on", async () => {
@@ -234,7 +154,7 @@ describe("readAssistantUsageSummary", () => {
     vi.stubEnv("AI_PRICE_INPUT_PER_MTOK", "2");
     vi.stubEnv("AI_PRICE_CACHED_INPUT_PER_MTOK", "0.5");
     vi.stubEnv("AI_PRICE_OUTPUT_PER_MTOK", "8");
-    mockRpc({ daily: [dailyRow()] });
+    rpc.mockResolvedValue({ data: [dailyRow()], error: null });
 
     const summary = await readAssistantUsageSummary();
 
@@ -243,7 +163,7 @@ describe("readAssistantUsageSummary", () => {
   });
 
   it("keeps tokens but null cost when pricing is absent", async () => {
-    mockRpc({ daily: [dailyRow()] });
+    rpc.mockResolvedValue({ data: [dailyRow()], error: null });
 
     const summary = await readAssistantUsageSummary();
 
@@ -253,7 +173,7 @@ describe("readAssistantUsageSummary", () => {
   });
 
   it("returns an empty table instead of throwing when the RPC fails", async () => {
-    mockRpc({ error: { message: "db down" } });
+    rpc.mockResolvedValue({ data: null, error: { message: "db down" } });
 
     const summary = await readAssistantUsageSummary();
 
@@ -263,7 +183,10 @@ describe("readAssistantUsageSummary", () => {
   });
 
   it("reports usage_schema_missing when the RPC returns a missing-schema code", async () => {
-    mockRpc({ error: { message: "function not found", code: "PGRST202" } });
+    rpc.mockResolvedValue({
+      data: null,
+      error: { message: "function not found", code: "PGRST202" },
+    });
 
     const summary = await readAssistantUsageSummary();
 
@@ -281,7 +204,7 @@ describe("readAssistantUsageSummary", () => {
   });
 
   it("exposes only pseudonymous aggregates", async () => {
-    mockRpc({ daily: [dailyRow()] });
+    rpc.mockResolvedValue({ data: [dailyRow()], error: null });
     const serialized = JSON.stringify(await readAssistantUsageSummary());
 
     for (const forbidden of ["user_hash", "thread_hash", "turn_key", "prompt", "reply", "content"]) {

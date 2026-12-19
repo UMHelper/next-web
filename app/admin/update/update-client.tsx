@@ -152,14 +152,6 @@ export default function UpdateClient() {
       await runTasks(wrapped, ctx);
       setFinished(true);
       appendLog("✔ 全部任务完成");
-      const stampResponse = await fetch("/api/admin/academic-data-updated", { method: "POST" });
-      if (!stampResponse.ok) {
-        const stampMessage = "学术数据已写入，但未能更新首页「Last updated」时间戳，请稍后重试或手动检查 app_config。";
-        appendLog(`⚠ ${stampMessage}`);
-        toast.warning(stampMessage);
-      } else {
-        appendLog("✔ 已更新首页数据新鲜度日期");
-      }
       toast.success("更新流水线完成 ✓");
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

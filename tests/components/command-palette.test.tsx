@@ -1,10 +1,9 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   openAssistant: vi.fn(),
-  openSignInModal: vi.fn(),
   pathname: "/catalog",
   auth: { isLoaded: true, isSignedIn: true },
 }));
@@ -18,11 +17,9 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/assistant/open", () => ({
   openAssistant: mocks.openAssistant,
 }));
-vi.mock("@/lib/clerk/open-sign-in-modal", () => ({ useOpenSignInModal: () => mocks.openSignInModal }));
 vi.mock("@clerk/nextjs", () => ({ useAuth: () => mocks.auth }));
 
 import { CommandPalette } from "@/components/command-palette";
-import { installAssistantViewport, resizeAssistantViewport } from "@/tests/helpers/assistant-viewport";
 import { installFakeStorage } from "@/tests/helpers/fake-storage";
 
 const PAYLOAD = {
@@ -55,7 +52,6 @@ describe("CommandPalette", () => {
     mocks.auth.isSignedIn = true;
     mocks.pathname = "/catalog";
     installFakeStorage();
-    installAssistantViewport(1280);
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
@@ -98,8 +94,7 @@ describe("CommandPalette", () => {
     fireEvent.click(signIn);
 
     expect(openAssistant).not.toHaveBeenCalled();
-    expect(mocks.openSignInModal).toHaveBeenCalled();
-    expect(push).not.toHaveBeenCalledWith(expect.stringContaining("/sign-in"));
+    expect(push).toHaveBeenCalledWith("/sign-in?redirect_url=%2F");
   });
 
   it("offers Ask AI with the current query", async () => {
@@ -114,23 +109,6 @@ describe("CommandPalette", () => {
     expect(openAssistant).toHaveBeenCalledWith({ prompt: "給分好嗎", autoSend: true });
   });
 
-  it("does not restore focus to the search trigger after Ask AI", async () => {
-    render(<CommandPalette />);
-    const searchTrigger = screen.getByRole("button", { name: "Search" });
-    fireEvent.click(searchTrigger);
-    const input = screen.getByPlaceholderText("Search courses, instructors, pages…") as HTMLInputElement;
-
-    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/assistant/access", expect.anything()));
-    fireEvent.change(input, { target: { value: "ACCT" } });
-
-    await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/command-palette"), expect.anything()));
-    fireEvent.click(screen.getByRole("option", { name: /Ask AI/ }));
-
-    await waitFor(() => expect(screen.queryByPlaceholderText("Search courses, instructors, pages…")).toBeNull());
-    expect(openAssistant).toHaveBeenCalledWith({ prompt: "ACCT", autoSend: true });
-    expect(document.activeElement).not.toBe(searchTrigger);
-  });
-
   it("hides the header trigger on the homepage", () => {
     mocks.pathname = "/";
     render(<CommandPalette />);
@@ -142,32 +120,5 @@ describe("CommandPalette", () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/assistant/access", expect.anything()));
     expect(screen.getByRole("option", { name: /Courses/ })).toBeTruthy();
     expect(screen.getByRole("option", { name: /Timetable/ })).toBeTruthy();
-  });
-
-  it("hides Ask AI on narrow viewports but still searches", async () => {
-    installAssistantViewport(375);
-    const input = renderPalette();
-    fireEvent.change(input, { target: { value: "ACCT" } });
-
-    await waitFor(() =>
-      expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/command-palette"), expect.anything()),
-    );
-    expect(screen.queryByRole("option", { name: /Ask AI|Sign in to ask AI/ })).toBeNull();
-    expect(fetch).not.toHaveBeenCalledWith("/api/assistant/access", expect.anything());
-    expect(screen.getByRole("option", { name: /ACCT1000/ })).toBeTruthy();
-  });
-
-  it("shows Ask AI after resizing to desktop while open", async () => {
-    installAssistantViewport(800);
-    const input = renderPalette();
-    fireEvent.change(input, { target: { value: "ACCT" } });
-    await waitFor(() =>
-      expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/command-palette"), expect.anything()),
-    );
-    expect(screen.queryByRole("option", { name: /Ask AI/ })).toBeNull();
-
-    act(() => resizeAssistantViewport(1280));
-    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/assistant/access", expect.anything()));
-    expect(screen.getByRole("option", { name: /Ask AI/ })).toBeTruthy();
   });
 });

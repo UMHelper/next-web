@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 
 import { runSyncUm } from "@/lib/admin/sync-um";
-import { markAcademicDataUpdated } from "@/lib/config/mark-academic-data-updated";
 import { writeAuditLog } from "@/lib/admin-audit";
 import { requireAdmin } from "@/lib/admin-auth";
 import { apiError, readJsonBody } from "@/lib/api-response";
@@ -24,9 +23,6 @@ export async function POST(request: Request) {
 
   try {
     const stats = await runSyncUm(parsed.data);
-    if (stats.created + stats.updated > 0) {
-      await markAcademicDataUpdated(admin.session.userId);
-    }
     await writeAuditLog({
       actorId: admin.session.userId,
       action: "sync.um",

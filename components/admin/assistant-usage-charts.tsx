@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  BarElement,
   CategoryScale,
   Chart as ChartJS,
   Legend,
@@ -11,15 +10,11 @@ import {
   PointElement,
   Tooltip,
 } from "chart.js";
-import { Bar, Line } from "react-chartjs-2";
+import { Line } from "react-chartjs-2";
 
-import {
-  ASSISTANT_USAGE_TIME_ZONE,
-  type AssistantUsageDay,
-  type AssistantUsageHour,
-} from "@/lib/assistant/usage-shared";
+import type { AssistantUsageDay } from "@/lib/assistant/usage-shared";
 
-ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, Tooltip, Legend);
+ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend);
 
 function cssColor(variable: string, fallback: string): string {
   if (typeof document === "undefined") return fallback;
@@ -39,30 +34,7 @@ function chartPalette() {
   };
 }
 
-function formatDayLabel(day: AssistantUsageDay): string {
-  const base = day.day.slice(5);
-  return day.isPartial ? `${base}*` : base;
-}
-
-function formatHourLabel(bucket: string): string {
-  const date = new Date(bucket);
-  if (Number.isNaN(date.getTime())) return bucket;
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone: ASSISTANT_USAGE_TIME_ZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(date);
-}
-
-function dailyTickLabel(this: { getLabelForValue: (value: number) => string }, value: string | number, index: number, ticks: unknown[]) {
-  const last = ticks.length - 1;
-  const step = Math.max(1, Math.ceil(ticks.length / 7));
-  if (index === 0 || index === last || index % step === 0) {
-    return this.getLabelForValue(Number(value));
-  }
-  return "";
-}
+const formatDayLabel = (day: string) => day.slice(5);
 
 const baseChartOptions = (colors: ReturnType<typeof chartPalette>) => ({
   responsive: true,
@@ -70,24 +42,12 @@ const baseChartOptions = (colors: ReturnType<typeof chartPalette>) => ({
   interaction: { mode: "index" as const, intersect: false },
   plugins: {
     legend: {
-      labels: {
-        color: colors.foreground,
-        boxWidth: 8,
-        boxHeight: 8,
-        font: { size: 10 },
-        padding: 8,
-      },
+      labels: { color: colors.foreground, boxWidth: 12, boxHeight: 2 },
     },
   },
   scales: {
     x: {
-      ticks: {
-        color: colors.muted,
-        maxRotation: 0,
-        autoSkip: false,
-        font: { size: 10 },
-        callback: dailyTickLabel,
-      },
+      ticks: { color: colors.muted, maxRotation: 0, autoSkip: true, maxTicksLimit: 10 },
       grid: { color: colors.border },
     },
   },
@@ -95,37 +55,30 @@ const baseChartOptions = (colors: ReturnType<typeof chartPalette>) => ({
 
 export default function AssistantUsageCharts({
   daily,
-  hourly,
   costConfigured,
 }: {
   daily: AssistantUsageDay[];
-  hourly: AssistantUsageHour[];
   costConfigured: boolean;
 }) {
   const [colors, setColors] = useState(chartPalette);
 
   useEffect(() => {
-    const update = () => setColors(chartPalette());
-    update();
-    const observer = new MutationObserver(update);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    return () => observer.disconnect();
+    setColors(chartPalette());
   }, []);
 
-  const dailyLabels = useMemo(() => daily.map((row) => formatDayLabel(row)), [daily]);
-  const hourlyLabels = useMemo(() => hourly.map((row) => formatHourLabel(row.bucket)), [hourly]);
+  const labels = useMemo(() => daily.map((row) => formatDayLabel(row.day)), [daily]);
 
   const activityData = useMemo(
     () => ({
-      labels: dailyLabels,
+      labels,
       datasets: [
         {
-          label: "Unfinished runs",
+          label: "In flight",
           data: daily.map((row) => row.accepted),
           borderColor: colors.brand,
           backgroundColor: colors.brand,
           tension: 0.2,
-          pointRadius: 1.5,
+          pointRadius: 2,
         },
         {
           label: "Completed",
@@ -133,7 +86,7 @@ export default function AssistantUsageCharts({
           borderColor: colors.success,
           backgroundColor: colors.success,
           tension: 0.2,
-          pointRadius: 1.5,
+          pointRadius: 2,
         },
         {
           label: "Provider errors",
@@ -141,15 +94,7 @@ export default function AssistantUsageCharts({
           borderColor: colors.destructive,
           backgroundColor: colors.destructive,
           tension: 0.2,
-          pointRadius: 1.5,
-        },
-        {
-          label: "Stopped",
-          data: daily.map((row) => row.clientAborted),
-          borderColor: colors.muted,
-          backgroundColor: colors.muted,
-          tension: 0.2,
-          pointRadius: 1.5,
+          pointRadius: 2,
         },
         {
           label: "Denied",
@@ -157,19 +102,19 @@ export default function AssistantUsageCharts({
           borderColor: colors.warning,
           backgroundColor: colors.warning,
           tension: 0.2,
-          pointRadius: 1.5,
+          pointRadius: 2,
         },
         {
           label: "Rejected",
           data: daily.map((row) => row.rejected),
-          borderColor: colors.border,
-          backgroundColor: colors.border,
+          borderColor: colors.muted,
+          backgroundColor: colors.muted,
           tension: 0.2,
-          pointRadius: 1.5,
+          pointRadius: 2,
         },
       ],
     }),
-    [colors, daily, dailyLabels],
+    [colors, daily, labels],
   );
 
   const tokenDatasets = useMemo(() => {
@@ -188,16 +133,7 @@ export default function AssistantUsageCharts({
         borderColor: colors.brand,
         backgroundColor: colors.brand,
         tension: 0.2,
-        pointRadius: 1.5,
-        yAxisID: "y",
-      },
-      {
-        label: "Cached input tokens",
-        data: daily.map((row) => row.cachedInputTokens ?? 0),
-        borderColor: colors.muted,
-        backgroundColor: colors.muted,
-        tension: 0.2,
-        pointRadius: 1.5,
+        pointRadius: 2,
         yAxisID: "y",
       },
       {
@@ -206,7 +142,7 @@ export default function AssistantUsageCharts({
         borderColor: colors.success,
         backgroundColor: colors.success,
         tension: 0.2,
-        pointRadius: 1.5,
+        pointRadius: 2,
         yAxisID: "y",
       },
     ];
@@ -217,35 +153,12 @@ export default function AssistantUsageCharts({
         borderColor: colors.warning,
         backgroundColor: colors.warning,
         tension: 0.2,
-        pointRadius: 1.5,
+        pointRadius: 2,
         yAxisID: "y1",
       });
     }
     return datasets;
   }, [colors, costConfigured, daily]);
-
-  const hourlyData = useMemo(
-    () => ({
-      labels: hourlyLabels,
-      datasets: [
-        {
-          label: "Completed",
-          data: hourly.map((row) => row.completed),
-          backgroundColor: colors.success,
-          borderColor: colors.success,
-          borderWidth: 0,
-        },
-        {
-          label: "Provider errors",
-          data: hourly.map((row) => row.providerErrors),
-          backgroundColor: colors.destructive,
-          borderColor: colors.destructive,
-          borderWidth: 0,
-        },
-      ],
-    }),
-    [colors, hourly, hourlyLabels],
-  );
 
   const activityOptions = useMemo(
     () => ({
@@ -254,7 +167,7 @@ export default function AssistantUsageCharts({
         ...baseChartOptions(colors).scales,
         y: {
           beginAtZero: true,
-          ticks: { color: colors.muted, precision: 0, font: { size: 10 } },
+          ticks: { color: colors.muted, precision: 0 },
           grid: { color: colors.border },
         },
       },
@@ -270,7 +183,7 @@ export default function AssistantUsageCharts({
         y: {
           position: "left" as const,
           beginAtZero: true,
-          ticks: { color: colors.muted, precision: 0, font: { size: 10 } },
+          ticks: { color: colors.muted, precision: 0 },
           grid: { color: colors.border },
         },
         ...(costConfigured
@@ -280,7 +193,6 @@ export default function AssistantUsageCharts({
                 beginAtZero: true,
                 ticks: {
                   color: colors.muted,
-                  font: { size: 10 },
                   callback: (value: string | number) => `$${Number(value).toFixed(4)}`,
                 },
                 grid: { drawOnChartArea: false },
@@ -292,61 +204,13 @@ export default function AssistantUsageCharts({
     [colors, costConfigured],
   );
 
-  const hourlyOptions = useMemo(
-    () => ({
-      ...baseChartOptions(colors),
-      scales: {
-        ...baseChartOptions(colors).scales,
-        x: {
-          stacked: true,
-          ticks: {
-            color: colors.muted,
-            maxRotation: 0,
-            autoSkip: true,
-            maxTicksLimit: 12,
-            font: { size: 10 },
-            callback(this: { getLabelForValue: (value: number) => string }, value: string | number) {
-              return this.getLabelForValue(Number(value));
-            },
-          },
-          grid: { color: colors.border },
-        },
-        y: {
-          beginAtZero: true,
-          stacked: true,
-          ticks: { color: colors.muted, precision: 0, font: { size: 10 } },
-          grid: { color: colors.border },
-        },
-      },
-    }),
-    [colors],
-  );
-
   return (
-    <div className="mt-2 space-y-2">
-      <div className="grid gap-2 lg:grid-cols-2">
-        <div>
-          <div className="mb-1 text-[11px] font-medium text-muted-foreground">Daily outcomes</div>
-          <div className="h-40">
-            <Line aria-label="Daily turn outcomes" data={activityData} options={activityOptions} />
-          </div>
-        </div>
-        <div>
-          <div className="mb-1 text-[11px] font-medium text-muted-foreground">Daily tokens</div>
-          <div className="h-40">
-            <Line
-              aria-label="Daily tokens and cost"
-              data={{ labels: dailyLabels, datasets: tokenDatasets }}
-              options={tokenOptions}
-            />
-          </div>
-        </div>
+    <div className="mt-4 space-y-4">
+      <div className="h-56 sm:h-64">
+        <Line aria-label="Daily turn outcomes" data={activityData} options={activityOptions} />
       </div>
-      <div>
-        <div className="mb-1 text-[11px] font-medium text-muted-foreground">Hourly volume · last 48h</div>
-        <div className="h-32">
-          <Bar aria-label="Hourly completed runs" data={hourlyData} options={hourlyOptions} />
-        </div>
+      <div className="h-56 sm:h-64">
+        <Line aria-label="Daily tokens and cost" data={{ labels, datasets: tokenDatasets }} options={tokenOptions} />
       </div>
     </div>
   );
