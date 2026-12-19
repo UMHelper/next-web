@@ -139,6 +139,23 @@ describe("CommandPalette", () => {
     expect(document.activeElement).not.toBe(searchTrigger);
   });
 
+  it("does not restore focus to the search trigger after Ask AI", async () => {
+    render(<CommandPalette />);
+    const searchTrigger = screen.getByRole("button", { name: "Search" });
+    fireEvent.click(searchTrigger);
+    const input = screen.getByPlaceholderText("Search courses, instructors, pages…") as HTMLInputElement;
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/assistant/access", expect.anything()));
+    fireEvent.change(input, { target: { value: "ACCT" } });
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/command-palette"), expect.anything()));
+    fireEvent.click(screen.getByRole("option", { name: /Ask AI/ }));
+
+    await waitFor(() => expect(screen.queryByPlaceholderText("Search courses, instructors, pages…")).toBeNull());
+    expect(openAssistant).toHaveBeenCalledWith({ prompt: "ACCT", autoSend: true });
+    expect(document.activeElement).not.toBe(searchTrigger);
+  });
+
   it("hides the header trigger on the homepage", () => {
     mocks.pathname = "/";
     render(<CommandPalette />);
