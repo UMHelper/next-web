@@ -200,6 +200,7 @@ export default function AssistantPanel({
                 <AssistantChat
                   panelRef={attachPanel}
                   panelOpen={open}
+                  openToken={openToken}
                   initialPrompt={initialPrompt}
                   autoSend={autoSend}
                   onPromptConsumed={onPromptConsumed}
