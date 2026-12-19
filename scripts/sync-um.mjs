@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { createClient } from "@supabase/supabase-js";
 import pLimit from "p-limit";
+import { macauCalendarDate } from "../lib/time/macau-calendar-date.mjs";
 
 const UM_API_BASE = "https://api.data.um.edu.mo/service/academic/course_catalog/all";
 const PAGE_SIZE = 1000;
@@ -79,6 +80,19 @@ function createSupabaseClient() {
     throw new Error("NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY are required");
   }
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+async function stampAcademicDataUpdated(client) {
+  const database_last_update = macauCalendarDate();
+  const { error } = await client
+    .from("app_config")
+    .update({
+      database_last_update,
+      updated_at: new Date().toISOString(),
+      updated_by: "sync-um",
+    })
+    .eq("id", 1);
+  if (error) throw new Error(error.message);
 }
 
 async function loadLocalCourse(client, code) {
@@ -216,6 +230,10 @@ async function main() {
       }),
     ),
   );
+
+  if (stats.created + stats.updated > 0) {
+    await stampAcademicDataUpdated(client);
+  }
 
   console.log(
     JSON.stringify(
