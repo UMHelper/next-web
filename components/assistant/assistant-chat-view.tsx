@@ -14,6 +14,7 @@ import {
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ClipboardEvent,
   type ReactNode,
@@ -36,7 +37,7 @@ import {
   type ConversationScrollTogglePreserver,
 } from "@/components/ai-elements/conversation";
 import { Message as ChatMessage, MessageContent } from "@/components/ai-elements/message";
-import { PromptInput } from "@/components/ai-elements/prompt-input";
+import { PromptInput, type PromptInputHandle } from "@/components/ai-elements/prompt-input";
 import { Response } from "@/components/ai-elements/response";
 import { dedupeCalls, ToolTrace } from "@/components/ai-elements/tool";
 import { RecommendationShortlist } from "@/components/assistant/recommendation-shortlist";
@@ -73,6 +74,7 @@ export type AssistantChatViewProps = {
   onClearAlert: () => void;
   panelRef?: RefCallback<HTMLElement>;
   panelOpen?: boolean;
+  openToken?: number;
   toolRenderer?: {
     names: ReadonlySet<string>;
     render: (call: ToolCall, result: ToolMessage | undefined) => ReactNode;
@@ -379,11 +381,21 @@ export function AssistantChatView({
   onClearAlert,
   panelRef,
   panelOpen = true,
+  openToken,
   toolRenderer,
   composer,
 }: AssistantChatViewProps) {
+  const composerRef = useRef<PromptInputHandle>(null);
   const { viewportRef, contentRef, showScrollButton, onScroll, scrollToBottom, scrollTogglePreserver } =
     useConversationScroll();
+
+  useEffect(() => {
+    if (!panelOpen) return;
+    const frame = window.requestAnimationFrame(() => {
+      composerRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [openToken, panelOpen]);
 
   const turns = useMemo(() => buildTurns(messages), [messages]);
 
@@ -535,6 +547,7 @@ export function AssistantChatView({
           </div>
         ) : null}
         <PromptInput
+          ref={composerRef}
           value={draft}
           onValueChange={onDraftChange}
           onSubmit={() => onSend(draft)}

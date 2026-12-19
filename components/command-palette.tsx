@@ -136,6 +136,7 @@ export function CommandPalette({ variant = "header" }: { variant?: "header" | "h
   const [recents, setRecents] = useState<PaletteItem[]>([]);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+  const skipCloseAutoFocus = useRef(false);
 
   useEffect(() => {
     setRecents(readRecents());
@@ -291,6 +292,7 @@ export function CommandPalette({ variant = "header" }: { variant?: "header" | "h
           openSignInModal();
           return;
         }
+        skipCloseAutoFocus.current = true;
         const prompt = query.trim();
         openAssistant(prompt ? { prompt, autoSend: true } : {});
         return;
@@ -360,6 +362,12 @@ export function CommandPalette({ variant = "header" }: { variant?: "header" | "h
         <DialogPrimitive.Overlay className="fixed inset-0 z-[1299] bg-background/80 backdrop-blur-sm data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-150" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
+          onCloseAutoFocus={(event) => {
+            if (skipCloseAutoFocus.current) {
+              skipCloseAutoFocus.current = false;
+              event.preventDefault();
+            }
+          }}
           className="fixed left-1/2 top-[10vh] z-[1300] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 overflow-hidden rounded-lg border border-border bg-background shadow-2xl outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:duration-150"
         >
           <DialogPrimitive.Title className="sr-only">Search courses and instructors</DialogPrimitive.Title>

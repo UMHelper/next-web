@@ -131,6 +131,26 @@ describe("AssistantChat", () => {
     expect(onPromptConsumed).toHaveBeenCalled();
   });
 
+  it("focuses the composer after auto-sending an Ask AI prompt", async () => {
+    render(
+      <AssistantChat
+        onClose={() => {}}
+        notice={null}
+        onClearNotice={() => {}}
+        panelOpen
+        initialPrompt="ACCT1000"
+        autoSend
+        onPromptConsumed={() => {}}
+      />,
+    );
+
+    await waitFor(() => expect(mocks.runAgent).toHaveBeenCalledWith({ agent: mocks.agent }));
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Ask about courses")));
+  });
+
   it("shows the mapped error message when a run fails", async () => {
     mocks.runAgent.mockRejectedValueOnce(new Error("429"));
     renderChat();
