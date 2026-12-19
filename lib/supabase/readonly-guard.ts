@@ -9,8 +9,6 @@ export const PREVIEW_READONLY_MESSAGE = "Preview worker is read-only";
  */
 export const READONLY_RPC_ALLOWLIST: ReadonlySet<string> = new Set([
   "assistant_usage_daily",
-  "assistant_usage_product_stats",
-  "assistant_usage_hourly",
   "get_comment_list",
   "get_comment_page",
   "get_comment_page_v2",

@@ -2,9 +2,7 @@
 
 import { ArrowUp, Loader2, Square } from "lucide-react";
 import {
-  forwardRef,
   useEffect,
-  useImperativeHandle,
   useRef,
   type ClipboardEvent,
   type FormEvent,
@@ -14,11 +12,21 @@ import {
 
 import { cn } from "@/lib/utils";
 
-export type PromptInputHandle = {
-  focus: () => void;
-};
-
-type PromptInputProps = {
+/**
+ * AI Elements Prompt Input, adapted to the assistant's single-field composer.
+ * Auto-resizes up to 10rem and keeps Enter = send, Shift+Enter = newline.
+ */
+export function PromptInput({
+  value,
+  onValueChange,
+  onSubmit,
+  onStop,
+  isRunning,
+  disabled = false,
+  attachment,
+  onPaste,
+  allowEmptySubmit = false,
+}: {
   value: string;
   onValueChange: (value: string) => void;
   onSubmit: () => void;
@@ -28,33 +36,8 @@ type PromptInputProps = {
   attachment?: ReactNode;
   onPaste?: (event: ClipboardEvent<HTMLTextAreaElement>) => void;
   allowEmptySubmit?: boolean;
-};
-
-/**
- * AI Elements Prompt Input, adapted to the assistant's single-field composer.
- * Auto-resizes up to 10rem and keeps Enter = send, Shift+Enter = newline.
- */
-export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(function PromptInput(
-  {
-    value,
-    onValueChange,
-    onSubmit,
-    onStop,
-    isRunning,
-    disabled = false,
-    attachment,
-    onPaste,
-    allowEmptySubmit = false,
-  },
-  ref,
-) {
+}) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  useImperativeHandle(ref, () => ({
-    focus: () => {
-      textareaRef.current?.focus();
-    },
-  }));
   const canSend = (value.trim().length > 0 || allowEmptySubmit) && !isRunning && !disabled;
 
   useEffect(() => {
@@ -136,7 +119,7 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
       </div>
     </form>
   );
-});
+}
 
 export function PromptInputHint({ children }: { children: ReactNode }) {
   return <p className="mt-1.5 px-1 text-[10px] leading-snug text-muted-foreground">{children}</p>;

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 
@@ -205,12 +205,6 @@ const MESSAGES: Message[] = [
       "**3 credits**\n\n- Prerequisite: none\n- Assessment: final exam\n\nOpen [Course reviews](/reviews/ACCT1000) after `ACCT1000`.",
   },
 ];
-
-async function flushAnimationFrame() {
-  await act(async () => {
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-  });
-}
 
 function renderView(overrides: Partial<AssistantChatViewProps> = {}) {
   const props: AssistantChatViewProps = {
@@ -493,66 +487,6 @@ describe("AssistantChatView", () => {
 
     expect(screen.getByRole("button", { name: "Q1" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true);
-  });
-
-  it("focuses the composer when the panel is open", async () => {
-    renderView({ panelOpen: true });
-    await flushAnimationFrame();
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Ask about courses")));
-  });
-
-  it("does not focus the composer while the panel is closed", async () => {
-    renderView({ panelOpen: false });
-    await flushAnimationFrame();
-    expect(document.activeElement).not.toBe(screen.getByLabelText("Ask about courses"));
-  });
-
-  it("refocuses the composer when Ask AI fires again via openToken", async () => {
-    const { rerender } = render(
-      <AssistantChatView
-        messages={[]}
-        suggestions={[{ title: "Q1", message: "M1" }]}
-        isRunning={false}
-        isReady={true}
-        draft=""
-        alert={null}
-        onDraftChange={vi.fn()}
-        onSend={vi.fn()}
-        onStop={vi.fn()}
-        onNewChat={vi.fn()}
-        onClose={vi.fn()}
-        onClearAlert={vi.fn()}
-        panelOpen
-        openToken={1}
-      />,
-    );
-    await flushAnimationFrame();
-    const composer = screen.getByLabelText("Ask about courses");
-    await waitFor(() => expect(document.activeElement).toBe(composer));
-
-    composer.blur();
-    expect(document.activeElement).not.toBe(composer);
-
-    rerender(
-      <AssistantChatView
-        messages={[]}
-        suggestions={[{ title: "Q1", message: "M1" }]}
-        isRunning={false}
-        isReady={true}
-        draft=""
-        alert={null}
-        onDraftChange={vi.fn()}
-        onSend={vi.fn()}
-        onStop={vi.fn()}
-        onNewChat={vi.fn()}
-        onClose={vi.fn()}
-        onClearAlert={vi.fn()}
-        panelOpen
-        openToken={2}
-      />,
-    );
-    await flushAnimationFrame();
-    await waitFor(() => expect(document.activeElement).toBe(composer));
   });
 
   describe("toolRenderer", () => {

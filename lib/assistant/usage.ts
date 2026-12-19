@@ -3,23 +3,17 @@ import "server-only";
 import { readAssistantConfig } from "@/lib/assistant/config";
 import { resolveAssistantConfig } from "@/lib/assistant/settings";
 import {
-  ASSISTANT_USAGE_TIME_ZONE,
   parseAssistantUsageDays,
   type AssistantUsageDay,
-  type AssistantUsageHour,
-  type AssistantUsageProduct,
   type AssistantUsageSummary,
   type UsagePricing,
   type UsageTokens,
 } from "@/lib/assistant/usage-shared";
 import { readAssistantUsageRecording } from "@/lib/assistant/usage-recording";
-import { macauCalendarDate, macauStartOfDay } from "@/lib/time/macau";
 import supabaseAdmin from "@/lib/supabase/admin";
 
 export type {
   AssistantUsageDay,
-  AssistantUsageHour,
-  AssistantUsageProduct,
   AssistantUsageSummary,
   AssistantUsageDayWindow,
   UsagePricing,
@@ -70,119 +64,48 @@ type DailyRow = {
   accepted: number | string;
   completed: number | string;
   provider_errors: number | string;
-  client_aborted?: number | string;
-  execution_limit?: number | string;
   denied: number | string;
   rejected: number | string;
   input_tokens: number | string | null;
   cached_input_tokens: number | string | null;
   output_tokens: number | string | null;
-  model_ms?: number | string;
-  steps?: number | string;
-  tool_calls?: number | string;
-};
-
-type ProductRow = {
-  unique_users: number | string;
-  returning_users: number | string;
-  threads_total: number | string;
-  threads_multi_run: number | string;
-  client_aborted: number | string;
-  execution_limit: number | string;
-  duration_p50_ms: number | string | null;
-  duration_p95_ms: number | string | null;
-  input_tokens: number | string | null;
-  cached_input_tokens: number | string | null;
-  provider_errors_24h: number | string;
-};
-
-type HourlyRow = {
-  bucket: string;
-  completed: number | string;
-  provider_errors: number | string;
-  denied: number | string;
-  client_aborted: number | string;
 };
 
 const count = (value: number | string | null | undefined): number =>
   value == null ? 0 : Number(value);
 
-const nullableInt = (value: number | string | null | undefined): number | null =>
-  value == null ? null : Number(value);
-
 const sumTokens = (
   rows: readonly DailyRow[],
-  key: "input_tokens" | "output_tokens" | "cached_input_tokens",
+  key: "input_tokens" | "output_tokens",
 ): number | null => {
   let total: number | null = null;
   for (const row of rows) {
-    const raw = row[key];
-    if (raw == null) continue;
-    total = (total ?? 0) + Number(raw);
+    if (row[key] == null) continue;
+    total = (total ?? 0) + Number(row[key]);
   }
   return total;
 };
 
-const sumNumeric = (rows: readonly DailyRow[], key: keyof DailyRow): number =>
-  rows.reduce((total, row) => total + count(row[key] as number | string | null | undefined), 0);
-
-function cacheHitRate(input: number | null, cached: number | null): number | null {
-  if (input == null || input <= 0 || cached == null) return null;
-  return Number((cached / input).toFixed(4));
-}
-
-function toDay(row: DailyRow, pricing: UsagePricing, macauToday: string): AssistantUsageDay {
+function toDay(row: DailyRow, pricing: UsagePricing): AssistantUsageDay {
   const inputTokens = row.input_tokens == null ? null : Number(row.input_tokens);
-  const cachedInputTokens =
-    row.cached_input_tokens == null ? null : Number(row.cached_input_tokens);
   const outputTokens = row.output_tokens == null ? null : Number(row.output_tokens);
   return {
     day: row.day,
-    isPartial: row.day === macauToday,
     accepted: count(row.accepted),
     completed: count(row.completed),
     providerErrors: count(row.provider_errors),
-    clientAborted: count(row.client_aborted),
-    executionLimit: count(row.execution_limit),
     denied: count(row.denied),
     rejected: count(row.rejected),
     inputTokens,
-    cachedInputTokens,
     outputTokens,
-    modelMs: count(row.model_ms),
-    steps: count(row.steps),
-    toolCalls: count(row.tool_calls),
     estimatedCostUsd: estimateUsageCost(
-      { inputTokens, cachedInputTokens, outputTokens },
+      {
+        inputTokens,
+        cachedInputTokens: row.cached_input_tokens == null ? null : Number(row.cached_input_tokens),
+        outputTokens,
+      },
       pricing,
     ),
-  };
-}
-
-function toProduct(row: ProductRow | null): AssistantUsageProduct {
-  const input = row?.input_tokens == null ? null : Number(row.input_tokens);
-  const cached = row?.cached_input_tokens == null ? null : Number(row.cached_input_tokens);
-  return {
-    uniqueUsers: count(row?.unique_users),
-    returningUsers: count(row?.returning_users),
-    threadsTotal: count(row?.threads_total),
-    threadsMultiRun: count(row?.threads_multi_run),
-    clientAborted: count(row?.client_aborted),
-    executionLimit: count(row?.execution_limit),
-    durationP50Ms: nullableInt(row?.duration_p50_ms),
-    durationP95Ms: nullableInt(row?.duration_p95_ms),
-    cacheHitRate: cacheHitRate(input, cached),
-    providerErrors24h: count(row?.provider_errors_24h),
-  };
-}
-
-function toHourly(row: HourlyRow): AssistantUsageHour {
-  return {
-    bucket: row.bucket,
-    completed: count(row.completed),
-    providerErrors: count(row.provider_errors),
-    denied: count(row.denied),
-    clientAborted: count(row.client_aborted),
   };
 }
 
@@ -236,8 +159,6 @@ async function headCount(
   return rows ?? 0;
 }
 
-const emptyProduct = (): AssistantUsageProduct => toProduct(null);
-
 /** Aggregates only. No user hash, thread hash, prompt, or reply leaves this module. */
 export async function readAssistantUsageSummary(
   now: Date = new Date(),
@@ -246,11 +167,11 @@ export async function readAssistantUsageSummary(
   const dayWindow = parseAssistantUsageDays(options?.days);
   const pricing = readUsagePricing();
   const configured = Boolean(pricing.inputPerMTok && pricing.outputPerMTok);
-  const macauToday = macauCalendarDate(now);
 
   const hourSince = new Date(now.getTime() - 60 * 60 * 1000).toISOString();
   const daySince = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
-  const macauTodayStart = macauStartOfDay(now).toISOString();
+  const todayStart = new Date(now);
+  todayStart.setUTCHours(0, 0, 0, 0);
 
   let base: { perHour: number; perDay: number };
   try {
@@ -271,7 +192,7 @@ export async function readAssistantUsageSummary(
       headCount("assistant_turn_charges", { column: "charged_at", since: daySince }),
       headCount("assistant_usage_events", {
         column: "occurred_at",
-        since: macauTodayStart,
+        since: todayStart.toISOString(),
         outcome: "denied_quota",
       }),
     ]);
@@ -280,59 +201,36 @@ export async function readAssistantUsageSummary(
   }
 
   let rows: DailyRow[] = [];
-  let productRow: ProductRow | null = null;
-  let hourlyRows: HourlyRow[] = [];
-
-  const [dailyResult, productResult, hourlyResult] = await Promise.all([
-    supabaseAdmin.rpc("assistant_usage_daily", { target_days: dayWindow }),
-    supabaseAdmin.rpc("assistant_usage_product_stats", { target_days: dayWindow }),
-    supabaseAdmin.rpc("assistant_usage_hourly", { target_hours: 48 }),
-  ]);
-
-  if (dailyResult.error) {
-    usageError = recordUsageReadFailure(dailyResult.error, usageError);
-  } else {
-    rows = Array.isArray(dailyResult.data) ? (dailyResult.data as DailyRow[]) : [];
+  try {
+    const { data, error } = await supabaseAdmin.rpc("assistant_usage_daily", {
+      target_days: dayWindow,
+    });
+    if (error) {
+      usageError = recordUsageReadFailure(error, usageError);
+    } else {
+      rows = Array.isArray(data) ? (data as DailyRow[]) : [];
+    }
+  } catch (error) {
+    usageError = recordUsageReadFailure(error, usageError);
   }
 
-  if (productResult.error) {
-    usageError = recordUsageReadFailure(productResult.error, usageError);
-  } else if (Array.isArray(productResult.data) && productResult.data[0]) {
-    productRow = productResult.data[0] as ProductRow;
-  }
-
-  if (hourlyResult.error) {
-    usageError = recordUsageReadFailure(hourlyResult.error, usageError);
-  } else {
-    hourlyRows = Array.isArray(hourlyResult.data) ? (hourlyResult.data as HourlyRow[]) : [];
-  }
-
-  const daily = rows.map((row) => toDay(row, pricing, macauToday));
-  const product = productRow ? toProduct(productRow) : emptyProduct();
-  const hourly = hourlyRows.map(toHourly);
+  const daily = rows.map((row) => toDay(row, pricing));
 
   return {
     generatedAt: now.toISOString(),
-    timezone: ASSISTANT_USAGE_TIME_ZONE,
     recording: readAssistantUsageRecording(),
     limits: base,
     current: { chargedTurnsHour, chargedTurnsDay, denialsToday },
     totals: {
-      unfinishedRuns: daily.reduce((total, day) => total + day.accepted, 0),
+      accepted: daily.reduce((total, day) => total + day.accepted, 0),
       completed: daily.reduce((total, day) => total + day.completed, 0),
       providerErrors: daily.reduce((total, day) => total + day.providerErrors, 0),
-      clientAborted: daily.reduce((total, day) => total + day.clientAborted, 0),
-      executionLimit: daily.reduce((total, day) => total + day.executionLimit, 0),
       denied: daily.reduce((total, day) => total + day.denied, 0),
       rejected: daily.reduce((total, day) => total + day.rejected, 0),
       inputTokens: sumTokens(rows, "input_tokens"),
-      cachedInputTokens: sumTokens(rows, "cached_input_tokens"),
       outputTokens: sumTokens(rows, "output_tokens"),
-      modelMs: sumNumeric(rows, "model_ms"),
     },
-    product,
     daily,
-    hourly,
     cost: { estimate: true, configured, currency: "USD" },
     ...(usageError ? { error: usageError } : {}),
   };

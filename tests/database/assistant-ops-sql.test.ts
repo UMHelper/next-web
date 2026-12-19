@@ -10,10 +10,6 @@ const minOnlyMigration = readFileSync(
   "supabase/migrations/20261029_assistant_limit_min_only.sql",
   "utf8",
 );
-const macauAnalyticsMigration = readFileSync(
-  "supabase/migrations/20261219_assistant_usage_macau_analytics.sql",
-  "utf8",
-);
 const snapshot = readFileSync("supabase/schema.sql", "utf8");
 
 describe("assistant admin ops migration", () => {
@@ -85,16 +81,6 @@ describe("assistant turn replay cap migration", () => {
     expect(replayCapMigration).toContain("coalesce(charge_continuations, 0) < 7");
     expect(replayCapMigration).toContain("pg_advisory_xact_lock(hashtextextended(target_user_hash, 0))");
     expect(snapshot).toContain("coalesce(charge_continuations, 0) < 7");
-  });
-});
-
-describe("assistant usage macau analytics migration", () => {
-  it("buckets daily usage in Asia/Macau and adds product and hourly RPCs", () => {
-    expect(macauAnalyticsMigration).toContain("at time zone 'Asia/Macau'");
-    expect(macauAnalyticsMigration).toContain("assistant_usage_product_stats");
-    expect(macauAnalyticsMigration).toContain("assistant_usage_hourly");
-    expect(snapshot).toContain("assistant_usage_product_stats");
-    expect(snapshot).toContain("assistant_usage_hourly");
   });
 });
 

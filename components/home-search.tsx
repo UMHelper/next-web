@@ -12,16 +12,10 @@ import {
   User,
 } from "lucide-react";
 import { useAuth } from "@clerk/nextjs";
-import { useOpenSignInModal } from "@/lib/clerk/open-sign-in-modal";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import {
-  ASSISTANT_DESKTOP_ONLY_CLASS,
-  assistantDesktopServerSnapshot,
-  useAssistantDesktopViewport,
-} from "@/components/assistant/use-assistant-desktop-viewport";
 import { openAssistant } from "@/lib/assistant/open";
 import { Skeleton } from "@/components/ui/skeleton";
 import { buildSearchPath } from "@/lib/site";
@@ -184,16 +178,10 @@ export function HomeSearch({
   initialAssistantAccess?: "enabled" | "denied" | null;
 } = {}) {
   const router = useRouter();
-  const openSignInModal = useOpenSignInModal();
   const { isLoaded, isSignedIn } = useAuth();
   const signedOut = isLoaded && !isSignedIn;
   const serverSignedOut = initialAssistantAccess === null;
   const signedOutPrompt = signedOut || serverSignedOut;
-  const homeDesktopServerSnapshot = useCallback(
-    () => (initialAssistantAccess === "enabled" ? true : assistantDesktopServerSnapshot()),
-    [initialAssistantAccess],
-  );
-  const desktop = useAssistantDesktopViewport(homeDesktopServerSnapshot);
   const [query, setQuery] = useState("");
   const [payload, setPayload] = useState<SearchPayload>(EMPTY);
   const [loading, setLoading] = useState(false);
@@ -201,7 +189,7 @@ export function HomeSearch({
   const [active, setActive] = useState(0);
   const [assistantEnabled, setAssistantEnabled] = useState(initialAssistantAccess === "enabled");
   const [assistantDenied, setAssistantDenied] = useState(initialAssistantAccess === "denied");
-  const hideAi = assistantDenied || !desktop;
+  const hideAi = assistantDenied;
   const [recents, setRecents] = useState<HomeItem[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -216,7 +204,6 @@ export function HomeSearch({
     // flashes on and then disappears when the access check comes back.
     const signedInAfterServerRender = initialAssistantAccess === null && isLoaded && isSignedIn;
     if (initialAssistantAccess !== undefined && !signedInAfterServerRender) return;
-    if (!desktop) return;
     if (!isLoaded || !isSignedIn) {
       setAssistantEnabled(false);
       setAssistantDenied(false);
@@ -240,7 +227,7 @@ export function HomeSearch({
         setAssistantDenied(true);
       });
     return () => controller.abort();
-  }, [assistantEnabled, desktop, initialAssistantAccess, isLoaded, isSignedIn]);
+  }, [assistantEnabled, initialAssistantAccess, isLoaded, isSignedIn]);
 
   useEffect(() => {
     const term = query.trim();
@@ -299,12 +286,12 @@ export function HomeSearch({
   }, []);
 
   const signInToAsk = useCallback(() => {
-    openSignInModal();
-  }, [openSignInModal]);
+    const returnTo = typeof window === "undefined" ? "/" : `${window.location.pathname}${window.location.search}`;
+    router.push(`/sign-in?redirect_url=${encodeURIComponent(returnTo)}`);
+  }, [router]);
 
   const requestAssistant = useCallback(
     (detail: Parameters<typeof openAssistant>[0] = {}) => {
-      if (!desktop) return;
       if (!isLoaded) {
         if (serverSignedOut) signInToAsk();
         return;
@@ -317,7 +304,7 @@ export function HomeSearch({
       inputRef.current?.blur();
       openAssistant(detail);
     },
-    [desktop, isLoaded, isSignedIn, serverSignedOut, signInToAsk],
+    [isLoaded, isSignedIn, serverSignedOut, signInToAsk],
   );
 
   const askAi = () => {
@@ -546,10 +533,7 @@ export function HomeSearch({
                 type="button"
                 aria-label="Ask AI"
                 onClick={askAi}
-                className={cn(
-                  "flex h-9 shrink-0 items-center gap-1.5 rounded-md bg-brand/90 px-3 text-xs font-medium text-brand-foreground shadow-sm transition-colors hover:bg-brand-strong",
-                  ASSISTANT_DESKTOP_ONLY_CLASS,
-                )}
+                className="flex h-9 shrink-0 items-center gap-1.5 rounded-md bg-brand/90 px-3 text-xs font-medium text-brand-foreground shadow-sm transition-colors hover:bg-brand-strong"
               >
                 <Sparkles className="h-4 w-4" aria-hidden />
                 <span className="hidden sm:inline">Ask AI</span>
@@ -616,7 +600,6 @@ export function HomeSearch({
                                 isTip
                                   ? "bg-transparent px-3 py-2.5 hover:bg-background/10"
                                   : "px-2 py-2.5",
-                                (isTip || item.kind === "ai") && ASSISTANT_DESKTOP_ONLY_CLASS,
                                 selected
                                   ? isTip
                                     ? "bg-background/10"
@@ -688,10 +671,7 @@ export function HomeSearch({
           <button
             type="button"
             onClick={() => requestAssistant()}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg border border-border bg-white/20 px-3 py-2 text-sm text-white backdrop-blur transition-colors hover:bg-white/30",
-              ASSISTANT_DESKTOP_ONLY_CLASS,
-            )}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white/20 px-3 py-2 text-sm text-white backdrop-blur transition-colors hover:bg-white/30"
           >
             <Sparkles className="h-4 w-4" aria-hidden />
             Ask AI

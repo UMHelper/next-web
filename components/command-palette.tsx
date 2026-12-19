@@ -12,11 +12,9 @@ import {
   User,
 } from "lucide-react";
 import { useAuth } from "@clerk/nextjs";
-import { useOpenSignInModal } from "@/lib/clerk/open-sign-in-modal";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { useAssistantDesktopViewport } from "@/components/assistant/use-assistant-desktop-viewport";
 import { openAssistant } from "@/lib/assistant/open";
 import { cn } from "@/lib/utils";
 
@@ -122,10 +120,8 @@ function itemIcon(item: PaletteItem) {
 export function CommandPalette({ variant = "header" }: { variant?: "header" | "hero" }) {
   const router = useRouter();
   const pathname = usePathname();
-  const openSignInModal = useOpenSignInModal();
   const { isLoaded, isSignedIn } = useAuth();
   const signedOut = isLoaded && !isSignedIn;
-  const desktop = useAssistantDesktopViewport();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [payload, setPayload] = useState<SearchPayload>(EMPTY);
@@ -136,7 +132,6 @@ export function CommandPalette({ variant = "header" }: { variant?: "header" | "h
   const [recents, setRecents] = useState<PaletteItem[]>([]);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const inputRef = useRef<HTMLInputElement>(null);
-  const skipCloseAutoFocus = useRef(false);
 
   useEffect(() => {
     setRecents(readRecents());
@@ -167,7 +162,7 @@ export function CommandPalette({ variant = "header" }: { variant?: "header" | "h
       setAssistantDenied(false);
       return;
     }
-    if (!desktop || !open || assistantEnabled) return;
+    if (!open || assistantEnabled) return;
     const controller = new AbortController();
     fetch("/api/assistant/access", { cache: "no-store", signal: controller.signal })
       .then((response) => (response.ok ? response.json() : null))
@@ -185,7 +180,7 @@ export function CommandPalette({ variant = "header" }: { variant?: "header" | "h
         setAssistantDenied(true);
       });
     return () => controller.abort();
-  }, [desktop, open, assistantEnabled, isLoaded, isSignedIn]);
+  }, [open, assistantEnabled, isLoaded, isSignedIn]);
 
   useEffect(() => {
     const term = query.trim();
@@ -254,7 +249,7 @@ export function CommandPalette({ variant = "header" }: { variant?: "header" | "h
     if (courses.length) next.push({ key: "courses", title: "Courses", items: courses });
     if (instructors.length) next.push({ key: "instructors", title: "Instructors", items: instructors });
     if (pages.length) next.push({ key: "pages", title: "Pages", items: pages });
-    if (desktop && (assistantEnabled || signedOut)) {
+    if (assistantEnabled || signedOut) {
       next.push({
         key: "ai",
         title: signedOut ? "Sign in" : "Ask AI",
@@ -269,7 +264,7 @@ export function CommandPalette({ variant = "header" }: { variant?: "header" | "h
       });
     }
     return next;
-  }, [assistantEnabled, desktop, payload, query, recents, signedOut]);
+  }, [assistantEnabled, payload, query, recents, signedOut]);
 
   const flat = useMemo(() => groups.flatMap((group) => group.items), [groups]);
 
@@ -286,13 +281,13 @@ export function CommandPalette({ variant = "header" }: { variant?: "header" | "h
       if (!item) return;
       setOpen(false);
       if (item.kind === "ai") {
-        if (!desktop) return;
         if (!isLoaded) return;
         if (!isSignedIn) {
-          openSignInModal();
+          const returnTo =
+            typeof window === "undefined" ? "/" : `${window.location.pathname}${window.location.search}`;
+          router.push(`/sign-in?redirect_url=${encodeURIComponent(returnTo)}`);
           return;
         }
-        skipCloseAutoFocus.current = true;
         const prompt = query.trim();
         openAssistant(prompt ? { prompt, autoSend: true } : {});
         return;
@@ -301,10 +296,8 @@ export function CommandPalette({ variant = "header" }: { variant?: "header" | "h
       setRecents(readRecents());
       if (item.href) router.push(item.href);
     },
-    [desktop, isLoaded, isSignedIn, openSignInModal, query, router],
+    [isLoaded, isSignedIn, query, router],
   );
-
-  const paletteAssistantOffered = desktop && (assistantEnabled || signedOut);
 
   const onInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "ArrowDown") {
@@ -362,19 +355,11 @@ export function CommandPalette({ variant = "header" }: { variant?: "header" | "h
         <DialogPrimitive.Overlay className="fixed inset-0 z-[1299] bg-background/80 backdrop-blur-sm data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-150" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
-          onCloseAutoFocus={(event) => {
-            if (skipCloseAutoFocus.current) {
-              skipCloseAutoFocus.current = false;
-              event.preventDefault();
-            }
-          }}
           className="fixed left-1/2 top-[10vh] z-[1300] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 overflow-hidden rounded-lg border border-border bg-background shadow-2xl outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:duration-150"
         >
           <DialogPrimitive.Title className="sr-only">Search courses and instructors</DialogPrimitive.Title>
           <DialogPrimitive.Description id="command-palette-description" className="sr-only">
-            {paletteAssistantOffered
-              ? "Search courses, instructors and pages, or ask the assistant."
-              : "Search courses, instructors and pages."}
+            Search courses, instructors and pages, or ask the assistant.
           </DialogPrimitive.Description>
 
           <div className="flex items-center gap-3 border-b border-border px-4 py-3 focus-within:ring-2 focus-within:ring-brand/30">
