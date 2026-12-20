@@ -14,8 +14,15 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import type { LocalPlan } from "@/lib/timetable/store";
+import { cn } from "@/lib/utils";
 
-export default function ShareDialog({ plan }: { plan: LocalPlan }) {
+export default function ShareDialog({
+  plan,
+  triggerClassName,
+}: {
+  plan: LocalPlan;
+  triggerClassName?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -81,7 +88,7 @@ export default function ShareDialog({ plan }: { plan: LocalPlan }) {
       }}
     >
       <DialogTrigger asChild>
-        <Button size="sm" variant="outline" className="gap-1">
+        <Button size="sm" variant="outline" className={cn("gap-1", triggerClassName)}>
           <Share2 size={14} /> Share
         </Button>
       </DialogTrigger>

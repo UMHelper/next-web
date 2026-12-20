@@ -6,6 +6,7 @@ import {
   applySetSections,
   coalesceOutbox,
   createEmptyStore,
+  duplicatePlanCopyName,
   queueMutation,
   upsertPlanLocal,
   type LocalPlan,
@@ -29,6 +30,23 @@ const section = (key: string, code: string): PlanSection => ({
   section: key,
   color: "#2563eb",
   schedules: [{ date: "MON", time: "09:00-10:00", location: "E4" }],
+});
+
+describe("duplicatePlanCopyName", () => {
+  it("uses (copy) and increments when names collide", () => {
+    expect(duplicatePlanCopyName("我的课表", [])).toBe("我的课表 (copy)");
+    expect(duplicatePlanCopyName("我的课表", ["我的课表 (copy)"])).toBe("我的课表 (copy 2)");
+    expect(
+      duplicatePlanCopyName("我的课表", ["我的课表 (copy)", "我的课表 (copy 2)"]),
+    ).toBe("我的课表 (copy 3)");
+  });
+
+  it("truncates long names to stay within 80 characters", () => {
+    const long = "A".repeat(80);
+    const name = duplicatePlanCopyName(long, []);
+    expect(name.length).toBeLessThanOrEqual(80);
+    expect(name.endsWith(" (copy)")).toBe(true);
+  });
 });
 
 describe("timetable store", () => {
