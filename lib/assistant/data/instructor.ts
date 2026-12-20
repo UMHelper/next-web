@@ -1,3 +1,4 @@
+import { resolveStoredInstructorName } from "@/lib/database/resolve-instructor-name";
 import { pickBestProfRow } from "@/lib/database/prof-merge";
 import type { ProfWithCourseRow } from "@/lib/database/types";
 import { McpToolError } from "@/lib/mcp/errors";
@@ -161,10 +162,22 @@ export async function getInstructorForAssistant(
 ): Promise<GetInstructorOutput> {
   const offset = (input.page - 1) * input.limit;
 
+  let storedName: string | null;
+  try {
+    storedName = await resolveStoredInstructorName(input.name, signal);
+  } catch (error) {
+    if (error instanceof Error) throw error;
+    throw new McpToolError("temporarily_unavailable");
+  }
+
+  if (!storedName) {
+    throw new McpToolError("not_found");
+  }
+
   const { data, error } = await supabaseServer
     .from(PROF_COURSE_TABLE)
     .select(PROF_COURSE_COLUMNS)
-    .eq("prof_id", input.name)
+    .eq("prof_id", storedName)
     .abortSignal(signal);
 
   if (error) throw new McpToolError("temporarily_unavailable");
@@ -183,7 +196,7 @@ export async function getInstructorForAssistant(
   if (totalCount === 0) {
     if (hasRestrictiveFilters(input)) {
       return {
-        name: input.name,
+        name: storedName,
         page: input.page,
         totalCount: 0,
         hasMore: false,
@@ -195,11 +208,11 @@ export async function getInstructorForAssistant(
 
   const pageRows = sorted.slice(offset, offset + input.limit);
   const courses = pageRows
-    .map((row) => projectCourse(row, input.name))
+    .map((row) => projectCourse(row, storedName))
     .filter((course): course is InstructorCourseSummary => course !== null);
 
   return {
-    name: input.name,
+    name: storedName,
     page: input.page,
     totalCount,
     hasMore: input.page * input.limit < totalCount,

@@ -2,6 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 
 import { apiError } from "@/lib/api-response";
+import { instructorSearchFallbackKeyword } from "@/lib/database/instructor-name";
 import supabaseAdmin from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -24,17 +25,30 @@ export async function GET(request: Request) {
   }
 
   const rpc = type === "instructor" ? "search_planner_instructors" : "search_planner_courses";
-  const { data, error } = await supabaseAdmin.rpc(rpc, {
+  const rpcArgs = {
     keyword: q || null,
     faculty: faculty || null,
     department: department || null,
     page_limit: pageSize,
     page_offset: offset,
-  });
+  };
+  let { data, error } = await supabaseAdmin.rpc(rpc, rpcArgs);
 
   if (error) {
     console.error("[timetable/catalog/search] rpc failed:", error.message);
     return apiError("internal_error", "Unable to search catalog", 500);
+  }
+
+  if (type === "instructor" && (data ?? []).length === 0) {
+    const fallback = instructorSearchFallbackKeyword(q);
+    if (fallback) {
+      const retry = await supabaseAdmin.rpc(rpc, { ...rpcArgs, keyword: fallback });
+      if (retry.error) {
+        console.error("[timetable/catalog/search] rpc failed:", retry.error.message);
+        return apiError("internal_error", "Unable to search catalog", 500);
+      }
+      data = retry.data;
+    }
   }
 
   const items = data ?? [];

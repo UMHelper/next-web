@@ -1,3 +1,4 @@
+import { resolveStoredInstructorName } from "@/lib/database/resolve-instructor-name";
 import { McpToolError } from "@/lib/mcp/errors";
 import type {
   GetInstructorInput,
@@ -86,10 +87,19 @@ export async function getInstructor(
   signal: AbortSignal,
 ): Promise<GetInstructorOutput> {
   const offset = (input.page - 1) * input.limit;
+  let storedName: string | null;
+  try {
+    storedName = await resolveStoredInstructorName(input.name, signal);
+  } catch (error) {
+    if (error instanceof Error) throw error;
+    throw new McpToolError("temporarily_unavailable");
+  }
+  if (!storedName) throw new McpToolError("not_found");
+
   const { data, error, count } = await supabaseServer
     .from(PROF_COURSE_TABLE)
     .select(PROF_COURSE_COLUMNS, { count: "exact" })
-    .eq("prof_id", input.name)
+    .eq("prof_id", storedName)
     .order("is_offered", { ascending: false })
     .order("course_id", { ascending: true })
     .range(offset, offset + input.limit - 1)
@@ -103,11 +113,11 @@ export async function getInstructor(
   const rows = toRows(data);
 
   const courses = rows
-    .map((row) => projectCourse(row, input.name))
+    .map((row) => projectCourse(row, storedName))
     .filter((course): course is InstructorCourseSummary => course !== null);
 
   return {
-    name: input.name,
+    name: storedName,
     page: input.page,
     totalCount,
     hasMore: input.page * input.limit < totalCount,

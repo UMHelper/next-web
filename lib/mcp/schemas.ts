@@ -307,8 +307,8 @@ export type GetCourseOutput = z.infer<typeof getCourseOutputSchema>;
 // ---------------------------------------------------------------------------
 
 /**
- * Instructor names are trimmed and internal whitespace runs are collapsed to a
- * single space before the exact `prof_id` lookup, per §6.
+ * Instructor names are trimmed and upper-cased. Internal spaces are kept so a
+ * stored `prof_id` such as `KUOK  WENG MUI` still matches the catalog row.
  */
 export const getInstructorInputSchema = z.object({
   name: z
@@ -317,7 +317,7 @@ export const getInstructorInputSchema = z.object({
     .min(1)
     .max(80)
     .describe("Instructor display name to look up, for example CHAN TAI MAN.")
-    .transform((value) => value.replace(/\s+/g, " ").toUpperCase()),
+    .transform((value) => value.toUpperCase()),
   limit: z
     .number()
     .int()
@@ -388,7 +388,7 @@ export const getCourseReviewsInputSchema = z.object({
     .min(1)
     .max(80)
     .describe("Instructor display name recorded for that course, for example CHAN TAI MAN.")
-    .transform((value) => value.replace(/\s+/g, " ").toUpperCase()),
+    .transform((value) => value.toUpperCase()),
   page: pageInputField,
   limit: z
     .number()
@@ -454,7 +454,7 @@ export const getCourseSectionsInputSchema = z.object({
     .min(1)
     .max(80)
     .describe("Instructor display name recorded for that course, for example CHAN TAI MAN.")
-    .transform((value) => value.replace(/\s+/g, " ").toUpperCase()),
+    .transform((value) => value.toUpperCase()),
 });
 
 export type GetCourseSectionsInput = z.infer<typeof getCourseSectionsInputSchema>;

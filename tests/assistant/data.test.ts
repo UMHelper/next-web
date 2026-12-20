@@ -11,7 +11,7 @@ const db = vi.hoisted(() => {
     count: 0,
   };
   const builder: Record<string, any> = {};
-  for (const method of ["select", "eq", "or", "order", "range", "abortSignal", "is", "neq", "gte", "lte"]) {
+  for (const method of ["select", "eq", "ilike", "or", "order", "range", "abortSignal", "is", "neq", "gte", "lte"]) {
     builder[method] = vi.fn(() => builder);
   }
   builder.then = (resolve: (value: unknown) => unknown) => Promise.resolve(response).then(resolve);
@@ -252,7 +252,7 @@ describe("assistant instructor data", () => {
     let queryCount = 0;
     db.builder.then = (resolve: (value: unknown) => unknown) => {
       queryCount += 1;
-      if (queryCount === 1) {
+      if (queryCount <= 2) {
         return Promise.resolve({
           data: [
             {
@@ -305,7 +305,7 @@ describe("assistant instructor data", () => {
     db.builder.then = (resolve: (value: unknown) => unknown) => {
       queryCount += 1;
       const payload =
-        queryCount === 1
+        queryCount <= 2
           ? {
               data: [
                 {
@@ -422,7 +422,7 @@ describe("assistant instructor data", () => {
     let queryCount = 0;
     db.builder.then = (resolve: (value: unknown) => unknown) => {
       queryCount += 1;
-      if (queryCount === 1) {
+      if (queryCount <= 2) {
         return Promise.resolve({
           data: [
             {
