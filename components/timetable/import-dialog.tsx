@@ -21,6 +21,7 @@ import { resolveImport, TimetableApiError } from "@/lib/timetable/client";
 import { extractImportPairs, extractImportTerm } from "@/lib/timetable/import";
 import { importProposal, planVersion, type TimetableProposal } from "@/lib/timetable/proposal";
 import { TIMETABLE_LIMITS } from "@/lib/timetable/schema";
+import { cn } from "@/lib/utils";
 
 const detectionMessage = (
   text: string,
@@ -72,7 +73,13 @@ const STEPS: Copy[] = [
   { en: "Paste below.", zh: "貼到下面。" },
 ];
 
-export default function ImportDialog({ prominent = false }: { prominent?: boolean }) {
+export default function ImportDialog({
+  prominent = false,
+  triggerClassName,
+}: {
+  prominent?: boolean;
+  triggerClassName?: string;
+}) {
   const { activePlan, currentTerm } = useTimetablePlanner();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
@@ -125,7 +132,11 @@ export default function ImportDialog({ prominent = false }: { prominent?: boolea
       }}
     >
       <DialogTrigger asChild>
-        <Button size="sm" variant={prominent ? "default" : "outline"} className="gap-1">
+        <Button
+          size="sm"
+          variant={prominent ? "default" : "outline"}
+          className={cn("gap-1", triggerClassName)}
+        >
           <ClipboardPaste size={14} aria-hidden />
           Import from SI WEB
         </Button>

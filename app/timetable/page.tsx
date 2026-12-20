@@ -6,7 +6,7 @@ import { SignInButton, useUser } from "@clerk/nextjs";
 import { usePathname } from "next/navigation";
 
 import ImportDialog from "@/components/timetable/import-dialog";
-import PlanHeader from "@/components/timetable/plan-header";
+import PlanHeader, { planHeaderButtonClass } from "@/components/timetable/plan-header";
 import PlannerSidebar from "@/components/timetable/planner-sidebar";
 import SectionList from "@/components/timetable/section-list";
 import WeekGrid from "@/components/timetable/week-grid";
@@ -22,6 +22,7 @@ const TimetablePage = () => {
     store,
     activePlan,
     createPlan,
+    duplicatePlan,
     renamePlan,
     deletePlan,
     setActivePlan,
@@ -96,11 +97,17 @@ const TimetablePage = () => {
         onCreate={() => {
           if (!createPlan(`我的课表 ${plans.length + 1}`)) toast.error(PLANNER_TERM_UNAVAILABLE);
         }}
+        onDuplicate={() => {
+          if (!duplicatePlan(activePlan.clientRef)) toast.error(PLANNER_TERM_UNAVAILABLE);
+        }}
         onRename={renamePlan}
         onDelete={deletePlan}
         actions={
           <>
-            <ImportDialog prominent={activePlan.payload.sections.length === 0} />
+            <ImportDialog
+              prominent={activePlan.payload.sections.length === 0}
+              triggerClassName={planHeaderButtonClass}
+            />
           </>
         }
       />

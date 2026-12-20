@@ -198,6 +198,7 @@ describe("TimetablePage", () => {
       store: { plans: { "plan-1": activePlan } },
       activePlan,
       createPlan: vi.fn(),
+      duplicatePlan: vi.fn(),
       renamePlan: vi.fn(),
       deletePlan: vi.fn(),
       setActivePlan: vi.fn(),
@@ -207,5 +208,62 @@ describe("TimetablePage", () => {
 
     render(<TimetablePage />);
     expect(screen.getByRole("button", { name: "Import from SI WEB" })).toBeTruthy();
+  });
+
+  it("duplicates the active plan from the header", () => {
+    useUserMock.mockReturnValue({ isLoaded: true, isSignedIn: true });
+    const duplicatePlan = vi.fn();
+    const activePlan = {
+      clientRef: "plan-1",
+      name: "我的课表",
+      year: 2026,
+      sem: 2,
+      payload: { schemaVersion: 1, sections: [] },
+      revision: 1,
+      syncState: "idle",
+    };
+    plannerMock.mockReturnValue({
+      store: { plans: { "plan-1": activePlan } },
+      activePlan,
+      createPlan: vi.fn(),
+      duplicatePlan,
+      renamePlan: vi.fn(),
+      deletePlan: vi.fn(),
+      setActivePlan: vi.fn(),
+      removeSection: vi.fn(),
+      syncState: "idle",
+    });
+
+    render(<TimetablePage />);
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    expect(duplicatePlan).toHaveBeenCalledWith("plan-1");
+  });
+
+  it("tells the student when duplicate cannot run yet", () => {
+    useUserMock.mockReturnValue({ isLoaded: true, isSignedIn: true });
+    const activePlan = {
+      clientRef: "plan-1",
+      name: "我的课表",
+      year: 2026,
+      sem: 2,
+      payload: { schemaVersion: 1, sections: [] },
+      revision: 1,
+      syncState: "idle",
+    };
+    plannerMock.mockReturnValue({
+      store: { plans: { "plan-1": activePlan } },
+      activePlan,
+      createPlan: vi.fn(),
+      duplicatePlan: vi.fn(() => null),
+      renamePlan: vi.fn(),
+      deletePlan: vi.fn(),
+      setActivePlan: vi.fn(),
+      removeSection: vi.fn(),
+      syncState: "idle",
+    });
+
+    render(<TimetablePage />);
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    expect(toastErrorMock).toHaveBeenCalledWith(PLANNER_TERM_UNAVAILABLE);
   });
 });

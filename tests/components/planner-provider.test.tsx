@@ -9,7 +9,13 @@ import {
 import { afterEach } from "vitest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createEmptyStore, queueMutation, upsertPlanLocal } from "@/lib/timetable/store";
+import {
+  createEmptyStore,
+  queueMutation,
+  termKey,
+  upsertPlanLocal,
+  type LocalPlan,
+} from "@/lib/timetable/store";
 
 const { useUserMock, createPlanMock } = vi.hoisted(() => ({
   useUserMock: vi.fn((): { user: { id: string } | null; isLoaded: boolean } => ({
@@ -69,6 +75,33 @@ const Consumer = () => {
   );
 };
 
+const DuplicateConsumer = ({
+  sourceRef,
+  onDuplicate,
+}: {
+  sourceRef: string;
+  onDuplicate?: (copy: LocalPlan | null) => void;
+}) => {
+  const planner = useTimetablePlanner();
+  const { activePlan, duplicatePlan, loadState } = planner;
+  return (
+    <div>
+      <span data-testid="dup-active-name">{activePlan?.name ?? "none"}</span>
+      <span data-testid="dup-section-count">{activePlan?.payload.sections.length ?? 0}</span>
+      <span data-testid="dup-load-state">{loadState}</span>
+      <button
+        type="button"
+        onClick={() => {
+          const copy = duplicatePlan(sourceRef);
+          onDuplicate?.(copy);
+        }}
+      >
+        duplicate
+      </button>
+    </div>
+  );
+};
+
 const BulkConsumer = () => {
   const { activePlan, createPlan, setPlanSections, serverLoad } = useTimetablePlanner();
   return (
@@ -112,30 +145,21 @@ afterEach(() => {
 describe("TimetablePlannerProvider", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    createPlanMock.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          setTimeout(
-            () =>
-              resolve({
-                id: 99,
-                client_ref: "pending-plan",
-                owner_clerk_id: "user_1",
-                name: "用户一课表",
-                year: 2026,
-                sem: 1,
-                payload: { schemaVersion: 1, sections: [] },
-                schema_version: 1,
-                revision: 1,
-                share_token: null,
-                share_token_created_at: null,
-                created_at: "2026-01-01T00:00:00Z",
-                updated_at: "2026-01-01T00:00:00Z",
-              }),
-            50,
-          );
-        }),
-    );
+    createPlanMock.mockResolvedValue({
+      id: 99,
+      client_ref: "pending-plan",
+      owner_clerk_id: "user_1",
+      name: "用户一课表",
+      year: 2026,
+      sem: 1,
+      payload: { schemaVersion: 1, sections: [] },
+      schema_version: 1,
+      revision: 1,
+      share_token: null,
+      share_token_created_at: null,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    });
     const memory = new Map<string, string>();
     Object.defineProperty(window, "localStorage", {
       configurable: true,
@@ -190,6 +214,123 @@ describe("TimetablePlannerProvider", () => {
     expect(screen.getByTestId("bulk-count").textContent).toBe("2");
     const saved = JSON.parse(window.localStorage.getItem(storageKey("user_1")) ?? "{}");
     expect(saved.outbox.length).toBeGreaterThan(0);
+  });
+
+  it("duplicates the active plan with sections and queues a single create", async () => {
+    const sourceRef = "source-plan";
+    const section = {
+      key: "ACCT1000|CHAN|A01",
+      courseCode: "ACCT1000",
+      prof: "CHAN",
+      section: "A01",
+      color: "#2563eb",
+      schedules: [{ date: "MON" as const, time: "09:00-10:00", location: "E4" }],
+    };
+    const sourcePlan: LocalPlan = {
+      clientRef: sourceRef,
+      name: "我的课表",
+      year: 2026,
+      sem: 1,
+      payload: { schemaVersion: 1, sections: [section] },
+      revision: 3,
+      syncState: "idle",
+      serverId: 7,
+    };
+    const seeded = {
+      ...createEmptyStore(),
+      currentTerm: { year: 2026, sem: 1 },
+      plans: { [sourceRef]: sourcePlan },
+      activePlanByTerm: { [termKey(2026, 1)]: sourceRef },
+    };
+    window.localStorage.setItem(storageKey("user_1"), JSON.stringify(seeded));
+
+    let copiedRef: string | undefined;
+    render(
+      <TimetablePlannerProvider>
+        <DuplicateConsumer
+          sourceRef={sourceRef}
+          onDuplicate={(copy) => {
+            if (copy) copiedRef = copy.clientRef;
+          }}
+        />
+      </TimetablePlannerProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("dup-load-state").textContent).toBe("ready");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "duplicate" }));
+
+    expect(screen.getByTestId("dup-active-name").textContent).toBe("我的课表 (copy)");
+    expect(screen.getByTestId("dup-section-count").textContent).toBe("1");
+    expect(copiedRef).toBeTruthy();
+    expect(copiedRef).not.toBe(sourceRef);
+
+    const saved = JSON.parse(window.localStorage.getItem(storageKey("user_1")) ?? "{}");
+    expect(saved.plans[sourceRef].payload.sections).toHaveLength(1);
+    expect(saved.plans[sourceRef].revision).toBe(3);
+    expect(saved.plans[copiedRef!].serverId).toBeUndefined();
+    expect(saved.plans[copiedRef!].revision).toBe(0);
+    expect(saved.outbox).toHaveLength(1);
+    expect(saved.outbox[0]).toMatchObject({ type: "create_plan", clientRef: copiedRef });
+
+    await waitFor(() => expect(createPlanMock).toHaveBeenCalled());
+    expect(createPlanMock.mock.calls.at(-1)?.[0]).toMatchObject({
+      clientRef: copiedRef,
+      name: "我的课表 (copy)",
+      year: 2026,
+      sem: 1,
+      payload: { schemaVersion: 1, sections: [section] },
+    });
+    await waitFor(() => {
+      const afterSync = JSON.parse(window.localStorage.getItem(storageKey("user_1")) ?? "{}");
+      expect(afterSync.outbox).toHaveLength(0);
+    });
+  });
+
+  it("picks the next copy name when a copy already exists", async () => {
+    const sourceRef = "source-plan";
+    const copyRef = "copy-plan";
+    const sourcePlan: LocalPlan = {
+      clientRef: sourceRef,
+      name: "我的课表",
+      year: 2026,
+      sem: 1,
+      payload: { schemaVersion: 1, sections: [] },
+      revision: 1,
+      syncState: "idle",
+    };
+    const existingCopy: LocalPlan = {
+      clientRef: copyRef,
+      name: "我的课表 (copy)",
+      year: 2026,
+      sem: 1,
+      payload: { schemaVersion: 1, sections: [] },
+      revision: 1,
+      syncState: "idle",
+    };
+    window.localStorage.setItem(
+      storageKey("user_1"),
+      JSON.stringify({
+        ...createEmptyStore(),
+        currentTerm: { year: 2026, sem: 1 },
+        plans: { [sourceRef]: sourcePlan, [copyRef]: existingCopy },
+        activePlanByTerm: { [termKey(2026, 1)]: sourceRef },
+      }),
+    );
+
+    render(
+      <TimetablePlannerProvider>
+        <DuplicateConsumer sourceRef={sourceRef} />
+      </TimetablePlannerProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("dup-load-state").textContent).toBe("ready");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "duplicate" }));
+    expect(screen.getByTestId("dup-active-name").textContent).toBe("我的课表 (copy 2)");
   });
 
   it("is loading until the user's store is read, then ready with serverLoad ok", async () => {

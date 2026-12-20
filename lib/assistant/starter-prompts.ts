@@ -18,13 +18,13 @@ const HOME_STARTERS: StarterPrompt[] = [
   {
     id: "home_timetable_fit",
     titleEn: "Find courses that fit my timetable",
-    titleZh: "找不衝突我課表的課",
+    titleZh: "找能排進我的課表的課",
     message: "Find courses that fit my saved timetable without clashes.",
   },
   {
     id: "home_clashes",
     titleEn: "Check my timetable for clashes",
-    titleZh: "檢查課表有沒有衝突",
+    titleZh: "檢查我的課表有沒有衝突",
     message: "Does my saved timetable have any clashes?",
   },
   {
@@ -81,7 +81,7 @@ function reviewStarters(code: string, instructor: string): StarterPrompt[] {
     {
       id: "review_fit",
       titleEn: "Would this section fit my plan?",
-      titleZh: "這個班次適合我的課表嗎？",
+      titleZh: "這個班別適合我的課表嗎？",
       message: `Would ${instructor}'s section of ${code} fit my saved timetable?`,
     },
   ];
@@ -116,7 +116,7 @@ function timetableStarters(hint: TimetablePlannerHint): StarterPrompt[] {
       {
         id: "timetable_preview_course",
         titleEn: "Preview a course on my week",
-        titleZh: "預覽一門課在我課表",
+        titleZh: "預覽一門課加進課表",
         message: "I have no saved timetable yet. How can I preview whether a course would fit?",
       },
     ];
@@ -131,7 +131,7 @@ function timetableStarters(hint: TimetablePlannerHint): StarterPrompt[] {
     {
       id: "timetable_mornings",
       titleEn: "When are my mornings free?",
-      titleZh: "早上什麼時候有空？",
+      titleZh: "我早上什麼時候有空？",
       message: "When are my mornings free on my saved timetable?",
     },
     {
@@ -148,13 +148,13 @@ function searchStarters(query: string): StarterPrompt[] {
     {
       id: "search_choose",
       titleEn: "Help me choose from these results",
-      titleZh: "幫我從結果裡選",
+      titleZh: "幫我從這些結果裡選課",
       message: `Help me choose among courses matching "${query}".`,
     },
     {
       id: "search_fit",
       titleEn: "Which results fit my timetable?",
-      titleZh: "哪些結果不衝突我的課表？",
+      titleZh: "哪些結果能排進我的課表？",
       message: `Among courses matching "${query}", which fit my saved timetable?`,
     },
   ];

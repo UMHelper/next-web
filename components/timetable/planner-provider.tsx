@@ -28,6 +28,7 @@ import {
   applySetSections,
   coalesceOutbox,
   createEmptyStore,
+  duplicatePlanCopyName,
   queueMutation,
   removePlanLocal,
   termKey,
@@ -63,6 +64,7 @@ export type PlannerContextValue = {
     sections: PlanSection[],
   ) => { ok: true } | { ok: false; error: "missing" | "invalid" };
   createPlan: (name: string) => LocalPlan | null;
+  duplicatePlan: (clientRef: string) => LocalPlan | null;
   renamePlan: (clientRef: string, name: string) => void;
   deletePlan: (clientRef: string) => void;
   setActivePlan: (clientRef: string) => void;
@@ -483,6 +485,35 @@ export const TimetablePlannerProvider = ({
     [scheduleFlush, updateStore],
   );
 
+  const duplicatePlan = useCallback(
+    (clientRef: string): LocalPlan | null => {
+      const source = storeRef.current.plans[clientRef];
+      if (!source) return null;
+      if (!storeRef.current.currentTerm) return null;
+
+      const names = Object.values(storeRef.current.plans).map((plan) => plan.name);
+      const newClientRef = crypto.randomUUID();
+      const plan: LocalPlan = {
+        clientRef: newClientRef,
+        name: duplicatePlanCopyName(source.name, names),
+        year: source.year,
+        sem: source.sem,
+        payload: structuredClone(source.payload),
+        revision: 0,
+        syncState: "idle",
+      };
+      const next = queueMutation(upsertPlanLocal(storeRef.current, plan), {
+        type: "create_plan",
+        clientRef: newClientRef,
+        baseRevision: 0,
+      });
+      updateStore(next);
+      scheduleFlush();
+      return plan;
+    },
+    [scheduleFlush, updateStore],
+  );
+
   const renamePlan = useCallback(
     (clientRef: string, name: string) => {
       const plan = storeRef.current.plans[clientRef];
@@ -610,6 +641,7 @@ export const TimetablePlannerProvider = ({
       removeSection,
       setPlanSections,
       createPlan,
+      duplicatePlan,
       renamePlan,
       deletePlan,
       setActivePlan,
@@ -619,6 +651,7 @@ export const TimetablePlannerProvider = ({
       activePlan,
       addSection,
       createPlan,
+      duplicatePlan,
       deletePlan,
       loadState,
       removeSection,

@@ -1,16 +1,25 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { CopyPlus, Plus, Trash2 } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
 
 import ShareDialog from "@/components/timetable/share-dialog";
 import type { LocalPlan } from "@/lib/timetable/store";
+
+export const planHeaderControlClass = "h-9 px-2 text-sm";
+export const planHeaderButtonClass = "h-9 shrink-0 gap-1 px-3";
+
+const headerControlClass = planHeaderControlClass;
+const headerButtonClass = planHeaderButtonClass;
 
 export default function PlanHeader({
   plans,
   activePlan,
   onSelect,
   onCreate,
+  onDuplicate,
   onRename,
   onDelete,
   actions,
@@ -19,6 +28,7 @@ export default function PlanHeader({
   activePlan: LocalPlan;
   onSelect: (clientRef: string) => void;
   onCreate: () => void;
+  onDuplicate: () => void;
   onRename: (clientRef: string, name: string) => void;
   onDelete: (clientRef: string) => void;
   actions?: React.ReactNode;
@@ -36,7 +46,7 @@ export default function PlanHeader({
           aria-label="Select timetable plan"
           value={activePlan.clientRef}
           onChange={(event) => onSelect(event.target.value)}
-          className="rounded-md border border-border px-2 py-1 text-sm"
+          className={`rounded-md border border-border ${headerControlClass}`}
         >
           {plans.map((plan) => (
             <option key={plan.clientRef} value={plan.clientRef}>
@@ -54,35 +64,52 @@ export default function PlanHeader({
               event.currentTarget.blur();
             }
           }}
-          className="rounded-md border border-border px-2 py-1 text-sm font-semibold"
+          className={`rounded-md border border-border font-semibold ${headerControlClass}`}
         />
-        <span className="text-xs text-muted-foreground">
+        <span className="flex h-9 items-center text-xs text-muted-foreground">
           {activePlan.year} Sem {activePlan.sem}
         </span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        {actions}
-        <ShareDialog plan={activePlan} />
-        <button
-          type="button"
-          onClick={onCreate}
-          className="inline-flex items-center gap-1 rounded-md bg-brand px-3 py-1.5 text-sm font-semibold text-brand-foreground"
-        >
-          <Plus size={14} /> New plan
-        </button>
-        <button
-          type="button"
-          aria-label="Delete plan"
-          onClick={() => {
-            if (window.confirm(`Delete ${activePlan.name}?`)) {
-              onDelete(activePlan.clientRef);
-            }
-          }}
-          className="rounded-md border border-destructive/30 p-2 text-destructive-strong"
-        >
-          <Trash2 size={14} />
-        </button>
+      <div className="flex flex-wrap items-center gap-2 md:gap-3 [&_button]:h-9 [&_button]:min-h-9">
+        <div className="flex flex-wrap items-center gap-2">
+          {actions}
+          <ShareDialog plan={activePlan} triggerClassName={headerButtonClass} />
+        </div>
+        <div aria-hidden className="hidden h-9 w-px shrink-0 bg-border md:block" />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            type="button"
+            className={headerButtonClass}
+            onClick={onDuplicate}
+          >
+            <CopyPlus size={14} /> Duplicate
+          </Button>
+          <Button
+            size="sm"
+            type="button"
+            onClick={onCreate}
+            className={`${headerButtonClass} bg-brand font-semibold text-brand-foreground shadow-button hover:bg-brand/90`}
+          >
+            <Plus size={14} /> New plan
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            type="button"
+            aria-label="Delete plan"
+            className={`${headerButtonClass} w-9 px-0 border-destructive/30 text-destructive-strong hover:bg-destructive/10 hover:text-destructive-strong`}
+            onClick={() => {
+              if (window.confirm(`Delete ${activePlan.name}?`)) {
+                onDelete(activePlan.clientRef);
+              }
+            }}
+          >
+            <Trash2 size={14} />
+          </Button>
+        </div>
       </div>
     </div>
   );

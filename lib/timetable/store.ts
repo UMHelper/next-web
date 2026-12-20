@@ -46,6 +46,32 @@ export type TimetableStore = {
 export const PLANNER_TERM_UNAVAILABLE =
   "Your timetable is still loading. Try again in a moment.";
 
+const PLAN_NAME_MAX_LENGTH = 80;
+
+export const duplicatePlanCopyName = (
+  sourceName: string,
+  existingNames: Iterable<string>,
+): string => {
+  const taken = new Set(existingNames);
+  const build = (suffix: string) => {
+    let base = sourceName.trim();
+    if (base.length + suffix.length > PLAN_NAME_MAX_LENGTH) {
+      base = base.slice(0, PLAN_NAME_MAX_LENGTH - suffix.length).trimEnd();
+    }
+    return `${base}${suffix}`;
+  };
+
+  let candidate = build(" (copy)");
+  if (!taken.has(candidate)) return candidate;
+
+  for (let index = 2; index <= 999; index += 1) {
+    candidate = build(` (copy ${index})`);
+    if (!taken.has(candidate)) return candidate;
+  }
+
+  return build(` (copy ${Date.now()})`);
+};
+
 export const termKey = (year: number, sem: number) => `${year}:${sem}`;
 
 export const createEmptyStore = (): TimetableStore => ({
