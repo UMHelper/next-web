@@ -35,6 +35,9 @@ const {
 let rerenderAssistant: (() => void) | undefined;
 
 vi.mock("@clerk/nextjs", () => ({ useAuth: useAuthMock }));
+vi.mock("@/lib/clerk/open-sign-in-modal", () => ({
+  useOpenSignInModal: () => vi.fn(),
+}));
 vi.mock("next/navigation", () => ({
   usePathname: usePathnameMock,
   useRouter: () => ({
