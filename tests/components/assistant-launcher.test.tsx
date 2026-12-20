@@ -2,13 +2,17 @@ import React from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { useAuthMock, usePathnameMock } = vi.hoisted(() => ({
+const { useAuthMock, usePathnameMock, openSignInModalMock } = vi.hoisted(() => ({
   useAuthMock: vi.fn(),
   usePathnameMock: vi.fn(() => "/"),
+  openSignInModalMock: vi.fn(),
 }));
 
 vi.mock("@clerk/nextjs", () => ({ useAuth: useAuthMock }));
 vi.mock("next/navigation", () => ({ usePathname: usePathnameMock }));
+vi.mock("@/lib/clerk/open-sign-in-modal", () => ({
+  useOpenSignInModal: () => openSignInModalMock,
+}));
 vi.mock("next/dynamic", () => ({
   default: () =>
     function MockPanel({ suppressed }: { suppressed: boolean }) {
@@ -48,12 +52,30 @@ describe("AssistantLauncher", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("renders nothing and makes no request for signed-out visitors", () => {
+  it("shows the floating launcher for signed-out visitors on non-home pages without fetching access", () => {
+    usePathnameMock.mockReturnValue("/course/ACCT1000");
     useAuthMock.mockReturnValue({ isLoaded: true, isSignedIn: false });
     const fetchMock = stubFetch(respond(true, { enabled: true }));
+    render(<AssistantLauncher />);
+    expect(screen.getByRole("button", { name: "AI Course Helper" })).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("opens the sign-in modal when a signed-out visitor clicks the bubble", () => {
+    usePathnameMock.mockReturnValue("/course/ACCT1000");
+    useAuthMock.mockReturnValue({ isLoaded: true, isSignedIn: false });
+    stubFetch(respond(true, { enabled: true }));
+    render(<AssistantLauncher />);
+    fireEvent.click(screen.getByRole("button", { name: "AI Course Helper" }));
+    expect(openSignInModalMock).toHaveBeenCalled();
+    expect(screen.queryByTestId("assistant-panel")).toBeNull();
+  });
+
+  it("hides the floating launcher for signed-out visitors on the homepage", () => {
+    usePathnameMock.mockReturnValue("/");
+    useAuthMock.mockReturnValue({ isLoaded: true, isSignedIn: false });
     const { container } = render(<AssistantLauncher />);
     expect(container.innerHTML).toBe("");
-    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("asks the access endpoint once without rendering a floating launcher", async () => {
@@ -95,13 +117,14 @@ describe("AssistantLauncher", () => {
     );
 
     const { rerender } = render(<AssistantLauncher />);
+    usePathnameMock.mockReturnValue("/course/ACCT1000");
     useAuthMock.mockReturnValue({ isLoaded: true, isSignedIn: false });
     rerender(<AssistantLauncher />);
 
     await act(async () => {
       resolveSignOut(respond(true, { enabled: true }));
     });
-    expect(screen.queryByRole("button", { name: "AI Course Helper" })).toBeNull();
+    expect(screen.getByRole("button", { name: "AI Course Helper" })).toBeTruthy();
 
     cleanup();
 
@@ -195,9 +218,11 @@ describe("AssistantLauncher", () => {
     act(() => openAssistant());
     expect(screen.getByTestId("assistant-panel")).toBeTruthy();
 
+    usePathnameMock.mockReturnValue("/course/COMP1000");
     useAuthMock.mockReturnValue({ isLoaded: true, isSignedIn: false, userId: null });
     rerender(<AssistantLauncher />);
     expect(screen.queryByTestId("assistant-panel")).toBeNull();
+    expect(screen.getByRole("button", { name: "AI Course Helper" })).toBeTruthy();
 
     useAuthMock.mockReturnValue({ isLoaded: true, isSignedIn: true, userId: "user_a" });
     rerender(<AssistantLauncher />);

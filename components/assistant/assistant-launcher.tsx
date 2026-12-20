@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { OPEN_ASSISTANT_EVENT, type OpenAssistantDetail } from "@/lib/assistant/open";
+import { useOpenSignInModal } from "@/lib/clerk/open-sign-in-modal";
 
 import { AssistantBubble } from "./assistant-bubble";
 
@@ -17,9 +18,14 @@ export function isAssistantSuppressed(pathname: string) {
   return SUPPRESSED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
+function hideFloatingBubble(pathname: string) {
+  return isAssistantSuppressed(pathname) || pathname === "/";
+}
+
 export default function AssistantLauncher() {
   const { isLoaded, isSignedIn, userId } = useAuth();
   const pathname = usePathname();
+  const openSignInModal = useOpenSignInModal();
   const [enabled, setEnabled] = useState(false);
   const [opened, setOpened] = useState(false);
   const [pendingPrompt, setPendingPrompt] = useState<string | null>(null);
@@ -70,10 +76,11 @@ export default function AssistantLauncher() {
     return () => window.removeEventListener(OPEN_ASSISTANT_EVENT, onOpen);
   }, []);
 
-  if (!enabled) return null;
+  if (!isLoaded) return null;
 
   const suppressed = isAssistantSuppressed(pathname);
-  if (opened) {
+
+  if (opened && isSignedIn && enabled) {
     return (
       <AssistantPanel
         suppressed={suppressed}
@@ -87,7 +94,14 @@ export default function AssistantLauncher() {
       />
     );
   }
-  if (suppressed || pathname === "/") return null;
+
+  if (!isSignedIn) {
+    if (hideFloatingBubble(pathname)) return null;
+    return <AssistantBubble onClick={() => openSignInModal()} />;
+  }
+
+  if (!enabled) return null;
+  if (hideFloatingBubble(pathname)) return null;
 
   return <AssistantBubble onClick={() => setOpened(true)} />;
 }

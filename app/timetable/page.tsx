@@ -5,7 +5,6 @@ import Link from "next/link";
 import { SignInButton, useUser } from "@clerk/nextjs";
 import { usePathname } from "next/navigation";
 
-import { AssistantAskButton } from "@/components/assistant/assistant-ask-button";
 import ImportDialog from "@/components/timetable/import-dialog";
 import PlanHeader from "@/components/timetable/plan-header";
 import PlannerSidebar from "@/components/timetable/planner-sidebar";
@@ -102,9 +101,6 @@ const TimetablePage = () => {
         actions={
           <>
             <ImportDialog prominent={activePlan.payload.sections.length === 0} />
-            {activePlan.payload.sections.length === 0 ? (
-              <AssistantAskButton label="Ask AI" labelZh="問 AI" />
-            ) : null}
           </>
         }
       />
