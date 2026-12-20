@@ -158,6 +158,7 @@ export const TimetablePlannerProvider = ({
   const storeRef = useRef(store);
   const flushTimer = useRef<ReturnType<typeof setTimeout>>();
   const flushPromiseRef = useRef<Promise<void> | null>(null);
+  const flushOutboxRef = useRef<() => Promise<void>>(async () => {});
   const userIdRef = useRef(userId);
   const flushGenerationRef = useRef(0);
 
@@ -327,12 +328,24 @@ export const TimetablePlannerProvider = ({
     return run;
   }, [updateStore]);
 
+  flushOutboxRef.current = flushOutbox;
+
   const scheduleFlush = useCallback(() => {
     if (flushTimer.current) clearTimeout(flushTimer.current);
     flushTimer.current = setTimeout(() => {
       void flushOutbox();
     }, 800);
   }, [flushOutbox]);
+
+  useEffect(() => {
+    return () => {
+      if (flushTimer.current) {
+        clearTimeout(flushTimer.current);
+        flushTimer.current = undefined;
+      }
+      if (storeRef.current.outbox.length > 0) void flushOutboxRef.current();
+    };
+  }, []);
 
   const queuePlanSync = useCallback(
     (clientRef: string, name?: string) => {
