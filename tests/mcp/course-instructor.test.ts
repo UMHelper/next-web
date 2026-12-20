@@ -127,8 +127,10 @@ function queueProfCourses(rows: unknown[], error: unknown = null, count?: number
   fromMock.mockImplementation((table: string) => {
     expect(table).toBe("prof_with_course");
     return {
-      select: (...args: unknown[]) =>
-        (args[0] === "prof_id" ? resolveBuilder : builder).select(...args),
+      select: (...args: unknown[]) => {
+        const target = args[0] === "prof_id" ? resolveBuilder : builder;
+        return (target.select as (...selectArgs: unknown[]) => QueryBuilder)(...args);
+      },
     };
   });
   return builder;

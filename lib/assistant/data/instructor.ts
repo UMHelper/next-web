@@ -173,11 +173,12 @@ export async function getInstructorForAssistant(
   if (!storedName) {
     throw new McpToolError("not_found");
   }
+  const instructorName = storedName;
 
   const { data, error } = await supabaseServer
     .from(PROF_COURSE_TABLE)
     .select(PROF_COURSE_COLUMNS)
-    .eq("prof_id", storedName)
+    .eq("prof_id", instructorName)
     .abortSignal(signal);
 
   if (error) throw new McpToolError("temporarily_unavailable");
@@ -196,7 +197,7 @@ export async function getInstructorForAssistant(
   if (totalCount === 0) {
     if (hasRestrictiveFilters(input)) {
       return {
-        name: storedName,
+        name: instructorName,
         page: input.page,
         totalCount: 0,
         hasMore: false,
@@ -208,11 +209,11 @@ export async function getInstructorForAssistant(
 
   const pageRows = sorted.slice(offset, offset + input.limit);
   const courses = pageRows
-    .map((row) => projectCourse(row, storedName))
+    .map((row) => projectCourse(row, instructorName))
     .filter((course): course is InstructorCourseSummary => course !== null);
 
   return {
-    name: storedName,
+    name: instructorName,
     page: input.page,
     totalCount,
     hasMore: input.page * input.limit < totalCount,

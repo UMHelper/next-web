@@ -95,11 +95,12 @@ export async function getInstructor(
     throw new McpToolError("temporarily_unavailable");
   }
   if (!storedName) throw new McpToolError("not_found");
+  const instructorName = storedName;
 
   const { data, error, count } = await supabaseServer
     .from(PROF_COURSE_TABLE)
     .select(PROF_COURSE_COLUMNS, { count: "exact" })
-    .eq("prof_id", storedName)
+    .eq("prof_id", instructorName)
     .order("is_offered", { ascending: false })
     .order("course_id", { ascending: true })
     .range(offset, offset + input.limit - 1)
@@ -113,11 +114,11 @@ export async function getInstructor(
   const rows = toRows(data);
 
   const courses = rows
-    .map((row) => projectCourse(row, storedName))
+    .map((row) => projectCourse(row, instructorName))
     .filter((course): course is InstructorCourseSummary => course !== null);
 
   return {
-    name: storedName,
+    name: instructorName,
     page: input.page,
     totalCount,
     hasMore: input.page * input.limit < totalCount,
