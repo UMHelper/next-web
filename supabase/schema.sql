@@ -1443,7 +1443,7 @@ as $$
     where (
       keyword is null
       or btrim(keyword) = ''
-      or p.prof_id ilike '%' || btrim(keyword) || '%'
+      or regexp_replace(p.prof_id, '\s+', ' ', 'g') ilike '%' || regexp_replace(btrim(keyword), '\s+', ' ', 'g') || '%'
     )
       and (
         faculty is null

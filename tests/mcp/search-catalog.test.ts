@@ -403,6 +403,35 @@ describe("search_catalog data adapter", () => {
     });
   });
 
+  it("retries instructor search with a token pattern when the literal name misses", async () => {
+    const abortSignal = vi
+      .fn()
+      .mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValueOnce({ data: [{ ...instructorRow, prof_id: "KUOK  WENG MUI" }], error: null });
+    rpcMock.mockReturnValue({ abortSignal });
+
+    const result = await handleSearchCatalog({ type: "instructor", query: "KUOK WENG MUI" }, ctx);
+
+    expect(rpcMock).toHaveBeenNthCalledWith(1, "search_planner_instructors", {
+      keyword: "KUOK WENG MUI",
+      faculty: null,
+      department: null,
+      page_limit: 10,
+      page_offset: 0,
+    });
+    expect(rpcMock).toHaveBeenNthCalledWith(2, "search_planner_instructors", {
+      keyword: "KUOK%WENG%MUI",
+      faculty: null,
+      department: null,
+      page_limit: 10,
+      page_offset: 0,
+    });
+    expect(result.structuredContent).toMatchObject({
+      type: "instructor",
+      results: [{ name: "KUOK  WENG MUI" }],
+    });
+  });
+
   it("projects course rows onto the contract whitelist only", async () => {
     queueRpc({ data: [courseRow] });
 

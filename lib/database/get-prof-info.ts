@@ -2,6 +2,7 @@ import { unstable_cache } from "next/cache";
 
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { getCourseGroupCodes, resolveCourseCode } from "@/lib/database/course-equivalences";
+import { resolveStoredInstructorName } from "@/lib/database/resolve-instructor-name";
 import { mergeProfRows, pickBestProfRow } from "@/lib/database/prof-merge";
 import type { ProfWithCourseRow } from "@/lib/database/types";
 import supabaseServer from "@/lib/supabase/server";
@@ -24,12 +25,19 @@ export const lookupReviewMapping = unstable_cache(
     const primary = await resolveCourseCode(code);
     const group = await getCourseGroupCodes(primary);
     const normalizedProf = prof.replaceAll("%20", " ").replaceAll("%24", "/");
+    let storedProf: string | null;
+    try {
+      storedProf = await resolveStoredInstructorName(normalizedProf);
+    } catch (error) {
+      throw new ReviewMappingError(error instanceof Error ? error.message : "instructor lookup failed");
+    }
+    if (!storedProf) return null;
 
     const { data, error } = await supabaseServer
       .from("prof_with_course")
       .select("*")
       .in("course_id", group)
-      .eq("prof_id", normalizedProf);
+      .eq("prof_id", storedProf);
 
     if (error) {
       throw new ReviewMappingError(error.message);

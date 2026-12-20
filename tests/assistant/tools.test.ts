@@ -127,7 +127,7 @@ describe("assistant server tools", () => {
 
     await call("get_course_sections", { code: " acct1000 ", instructor: "chan  tai man" });
 
-    expect(data.getCourseSections).toHaveBeenCalledWith({ code: "ACCT1000", instructor: "CHAN TAI MAN" });
+    expect(data.getCourseSections).toHaveBeenCalledWith({ code: "ACCT1000", instructor: "CHAN  TAI MAN" });
   });
 
   it("strips review fields outside the MCP output schema", async () => {
@@ -355,7 +355,7 @@ describe("assistant server tools", () => {
 
     expect(data.getInstructorForAssistant).toHaveBeenCalledWith(
       expect.objectContaining({
-        name: "CHAN TAI MAN",
+        name: "CHAN  TAI MAN",
         minResult: 4,
         minEase: 3,
         minCommentCount: 5,

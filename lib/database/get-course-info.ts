@@ -2,6 +2,7 @@ import supabaseServer from '@/lib/supabase/server';
 import { unstable_cache } from 'next/cache';
 
 import { getProfListByCourse } from "@/lib/database/get-prof-info";
+import { resolveStoredInstructorName } from "@/lib/database/resolve-instructor-name";
 import { normalizeEquivalentCodes, resolveCourseCode } from "@/lib/database/course-equivalences";
 import { pickBestProfRow } from "@/lib/database/prof-merge";
 import { CACHE_TAGS } from "@/lib/cache-tags";
@@ -94,10 +95,19 @@ export async function fetchCourseInfo(code: string) {
 
 export const fetchCourseListByProf = unstable_cache(
     async ({ name }: { name: string }) => {
+        let storedName: string | null;
+        try {
+            storedName = await resolveStoredInstructorName(name);
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "instructor lookup failed";
+            console.error("[fetchCourseListByProf] query failed:", message);
+            return { data: [], error: { message } };
+        }
+
         const { data, error }: { data: any, error: any } = await supabaseServer
             .from("prof_with_course")
             .select("*")
-            .eq("prof_id", name);
+            .eq("prof_id", storedName ?? name);
 
         if (error) {
             console.error("[fetchCourseListByProf] query failed:", error.message);

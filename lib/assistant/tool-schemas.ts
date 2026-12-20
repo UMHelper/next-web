@@ -140,7 +140,7 @@ export const getInstructorToolInputSchema = z.object({
     .trim()
     .min(1)
     .max(80)
-    .transform((value) => value.replace(/\s+/g, " ").toUpperCase())
+    .transform((value) => value.toUpperCase())
     .describe("Instructor name in English exactly as the tools returned it."),
   minResult: z.number().min(0).max(5).optional().describe("Keep courses whose average result is at least this value."),
   minEase: z
@@ -171,7 +171,7 @@ export const getCourseReviewsToolInputSchema = z.object({
     .trim()
     .min(1)
     .max(80)
-    .transform((value) => value.replace(/\s+/g, " ").toUpperCase())
+    .transform((value) => value.toUpperCase())
     .describe("Instructor display name recorded for that course."),
   limit: z.number().int().min(1).max(10).default(10).describe("Reviews per page (1..10). Defaults to 10."),
   page,
@@ -186,7 +186,7 @@ export const countReviewsInputSchema = z.object({
     .trim()
     .min(1)
     .max(80)
-    .transform((value) => value.replace(/\s+/g, " ").toUpperCase())
+    .transform((value) => value.toUpperCase())
     .describe("Instructor display name recorded for that course."),
 });
 

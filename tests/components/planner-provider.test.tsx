@@ -203,6 +203,24 @@ describe("TimetablePlannerProvider", () => {
     expect(screen.getByTestId("section-count").textContent).toBe("1");
   });
 
+  it("flushes a pending create as soon as the planner unmounts", async () => {
+    const { unmount } = render(
+      <TimetablePlannerProvider>
+        <Consumer />
+      </TimetablePlannerProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId("server-load").textContent).toBe("ok"));
+    fireEvent.click(screen.getByRole("button", { name: "add" }));
+    expect(createPlanMock).not.toHaveBeenCalled();
+
+    unmount();
+    await waitFor(() => expect(createPlanMock).toHaveBeenCalled(), { timeout: 200 });
+    expect(createPlanMock.mock.calls.at(-1)?.[0]).toMatchObject({
+      name: "我的课表",
+    });
+  });
+
   it("writes a whole proposal into a new plan", async () => {
     render(
       <TimetablePlannerProvider>
@@ -275,14 +293,17 @@ describe("TimetablePlannerProvider", () => {
     expect(saved.outbox).toHaveLength(1);
     expect(saved.outbox[0]).toMatchObject({ type: "create_plan", clientRef: copiedRef });
 
-    await waitFor(() => expect(createPlanMock).toHaveBeenCalled());
-    expect(createPlanMock.mock.calls.at(-1)?.[0]).toMatchObject({
-      clientRef: copiedRef,
-      name: "我的课表 (copy)",
-      year: 2026,
-      sem: 1,
-      payload: { schemaVersion: 1, sections: [section] },
-    });
+    await waitFor(() =>
+      expect(createPlanMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          clientRef: copiedRef,
+          name: "我的课表 (copy)",
+          year: 2026,
+          sem: 1,
+          payload: { schemaVersion: 1, sections: [section] },
+        }),
+      ),
+    );
     await waitFor(() => {
       const afterSync = JSON.parse(window.localStorage.getItem(storageKey("user_1")) ?? "{}");
       expect(afterSync.outbox).toHaveLength(0);

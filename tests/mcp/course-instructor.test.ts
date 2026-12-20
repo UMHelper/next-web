@@ -92,7 +92,7 @@ function createQueryBuilder(result: SupabaseResult): QueryBuilder {
     calls,
     then: (onFulfilled, onRejected) => Promise.resolve(result).then(onFulfilled, onRejected),
   };
-  for (const method of ["select", "eq", "order", "limit", "range", "maybeSingle", "abortSignal"]) {
+  for (const method of ["select", "eq", "ilike", "order", "limit", "range", "maybeSingle", "abortSignal"]) {
     builder[method] = (...args: unknown[]) => {
       calls.push({ method, args });
       return builder;
@@ -104,14 +104,34 @@ function createQueryBuilder(result: SupabaseResult): QueryBuilder {
 function queueProfCourses(rows: unknown[], error: unknown = null, count?: number): QueryBuilder {
   // PostgREST reports the exact total alongside the page; the adapter relies on
   // it for totalCount/hasMore, so the double defaults it to the fixture size.
+  const pageCount = count ?? (Array.isArray(rows) ? rows.length : 0);
+  const instructorName =
+    (Array.isArray(rows)
+      ? rows.find(
+          (row): row is { prof_id: string } =>
+            row !== null &&
+            typeof row === "object" &&
+            typeof (row as { prof_id?: unknown }).prof_id === "string",
+        )?.prof_id
+      : undefined) ?? "CHAN TAI MAN";
+  const instructorExists = (Array.isArray(rows) && rows.length > 0) || pageCount > 0;
+  const resolveBuilder = createQueryBuilder({
+    data: error && !instructorExists ? null : instructorExists ? [{ prof_id: instructorName }] : [],
+    error: error && !instructorExists ? error : null,
+  });
   const builder = createQueryBuilder({
     data: rows,
     error,
-    count: count ?? (Array.isArray(rows) ? rows.length : 0),
+    count: pageCount,
   });
   fromMock.mockImplementation((table: string) => {
     expect(table).toBe("prof_with_course");
-    return builder;
+    return {
+      select: (...args: unknown[]) => {
+        const target = args[0] === "prof_id" ? resolveBuilder : builder;
+        return (target.select as (...selectArgs: unknown[]) => QueryBuilder)(...args);
+      },
+    };
   });
   return builder;
 }
@@ -383,14 +403,11 @@ describe("get_course input schema", () => {
 });
 
 describe("get_instructor input schema", () => {
-  it("trims, collapses whitespace and upper-cases the instructor name", () => {
-    const parsed = getInstructorInputSchema.safeParse({ name: "  Chan   Tai\tMan  " });
+  it("trims and upper-cases the instructor name without collapsing stored spaces", () => {
+    const parsed = getInstructorInputSchema.safeParse({ name: "  Kuok  Weng Mui  " });
     expect(parsed.success).toBe(true);
     if (!parsed.success) return;
-    // `prof_with_course.prof_id` is matched with an exact (case-sensitive) `eq`
-    // and stores UM's upper-case names, so normalising here avoids a spurious
-    // not_found for the lower/title-case input a model typically produces.
-    expect(parsed.data.name).toBe("CHAN TAI MAN");
+    expect(parsed.data.name).toBe("KUOK  WENG MUI");
   });
 
   it("requires a non-blank name of at most 80 characters", () => {
@@ -449,11 +466,11 @@ describe("course/instructor MCP-facing schemas", () => {
     expect(course.value).toMatchObject({ code: "ACCT1000", page: 1 });
 
     const instructor = mcpGetInstructorInputSchema["~standard"].validate({
-      name: "  Chan   Tai Man ",
+      name: "  Kuok  Weng Mui ",
     });
     expect("value" in instructor).toBe(true);
     if (!("value" in instructor)) return;
-    expect(instructor.value).toMatchObject({ name: "CHAN TAI MAN", limit: 20 });
+    expect(instructor.value).toMatchObject({ name: "KUOK  WENG MUI", limit: 20 });
   });
 
   it("converts the output schemas for tools/list", () => {

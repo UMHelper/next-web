@@ -1,3 +1,4 @@
+import { instructorSearchFallbackKeyword } from "@/lib/database/resolve-instructor-name";
 import { McpToolError } from "@/lib/mcp/errors";
 import type {
   CatalogCourse,
@@ -102,19 +103,29 @@ export async function searchCatalog(
   signal: AbortSignal,
 ): Promise<SearchCatalogOutput> {
   const isInstructor = query.type === "instructor";
-  const { data, error } = await supabaseServer
-    .rpc(isInstructor ? INSTRUCTOR_RPC : COURSE_RPC, {
-      keyword: query.query ?? null,
-      faculty: query.faculty ?? null,
-      department: query.department ?? null,
-      page_limit: query.limit,
-      page_offset: (query.page - 1) * query.limit,
-    })
-    .abortSignal(signal);
+  const rpcName = isInstructor ? INSTRUCTOR_RPC : COURSE_RPC;
+  const rpcArgs = {
+    keyword: query.query ?? null,
+    faculty: query.faculty ?? null,
+    department: query.department ?? null,
+    page_limit: query.limit,
+    page_offset: (query.page - 1) * query.limit,
+  };
+  const { data, error } = await supabaseServer.rpc(rpcName, rpcArgs).abortSignal(signal);
 
   if (error) throw new McpToolError("temporarily_unavailable");
 
-  const rows = toRowList(data);
+  let rows = toRowList(data);
+  if (isInstructor && rows.length === 0) {
+    const fallback = instructorSearchFallbackKeyword(query.query);
+    if (fallback) {
+      const retry = await supabaseServer
+        .rpc(rpcName, { ...rpcArgs, keyword: fallback })
+        .abortSignal(signal);
+      if (retry.error) throw new McpToolError("temporarily_unavailable");
+      rows = toRowList(retry.data);
+    }
+  }
 
   if (isInstructor) {
     const results = rows

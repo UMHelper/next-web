@@ -313,13 +313,13 @@ describe("get_course_reviews input schema", () => {
   it("trims and upper-cases the code and normalizes the instructor name", () => {
     const parsed = getCourseReviewsInputSchema.safeParse({
       code: "  acct1000 ",
-      instructor: "  Chan   Tai\tMan  ",
+      instructor: "  Chan  Tai Man  ",
     });
     expect(parsed.success).toBe(true);
     if (!parsed.success) return;
     expect(parsed.data).toEqual({
       code: "ACCT1000",
-      instructor: "CHAN TAI MAN",
+      instructor: "CHAN  TAI MAN",
       page: 1,
       limit: 5,
     });
@@ -372,7 +372,7 @@ describe("get_course_sections input schema", () => {
     });
     expect(parsed.success).toBe(true);
     if (!parsed.success) return;
-    expect(parsed.data).toEqual({ code: "ACCT1000", instructor: "CHAN TAI MAN" });
+    expect(parsed.data).toEqual({ code: "ACCT1000", instructor: "CHAN  TAI MAN" });
   });
 
   it("requires both bounded inputs", () => {
@@ -448,7 +448,7 @@ describe("get_course_reviews data adapter", () => {
     );
 
     expect(lookupReviewMappingMock).toHaveBeenCalledTimes(1);
-    expect(lookupReviewMappingMock).toHaveBeenCalledWith("ACCT1000", "CHAN TAI MAN");
+    expect(lookupReviewMappingMock).toHaveBeenCalledWith("ACCT1000", "CHAN   TAI MAN");
   });
 
   it("calls the controlled RPC with the zero-based page and one extra row for hasMore", async () => {
@@ -774,7 +774,7 @@ describe("get_course_sections data adapter", () => {
     );
 
     expect(fetchScheduleListMock).toHaveBeenCalledTimes(1);
-    expect(fetchScheduleListMock).toHaveBeenCalledWith("ACCT1000", "CHAN TAI MAN");
+    expect(fetchScheduleListMock).toHaveBeenCalledWith("ACCT1000", "CHAN   TAI MAN");
     // The catalog helper is the only data source: no user/timetable table is read.
     expect(fromMock).not.toHaveBeenCalled();
     expect(rpcMock).not.toHaveBeenCalled();

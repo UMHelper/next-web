@@ -1,4 +1,5 @@
 import { getAppConfig } from "@/lib/config/app-config";
+import { resolveStoredInstructorName } from "@/lib/database/resolve-instructor-name";
 import supabaseServer from "@/lib/supabase/server";
 
 type ScheduleEntry = { date: string; time: string; location: string };
@@ -48,10 +49,17 @@ export async function fetchScheduleList(
   prof: string,
 ): Promise<{ year: number; sem: number; sections: SectionEntry[] }> {
   const { currentYear, currentSem } = await getAppConfig();
+  const decodedProf = normalizeProf(prof);
+  let storedProf: string | null;
+  try {
+    storedProf = await resolveStoredInstructorName(decodedProf);
+  } catch (error) {
+    throw new ScheduleListError(error instanceof Error ? error.message : "instructor lookup failed");
+  }
 
   const { data, error } = await supabaseServer.rpc("get_schedule_list", {
     course_code: code,
-    prof: normalizeProf(prof),
+    prof: storedProf ?? decodedProf,
     target_year: currentYear,
     target_sem: currentSem,
   });

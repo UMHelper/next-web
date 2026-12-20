@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getAppConfig, rpc } = vi.hoisted(() => ({ getAppConfig: vi.fn(), rpc: vi.fn() }));
+const { getAppConfig, rpc, from } = vi.hoisted(() => ({
+  getAppConfig: vi.fn(),
+  rpc: vi.fn(),
+  from: vi.fn(),
+}));
 
 vi.mock("@/lib/config/app-config", () => ({ getAppConfig }));
-vi.mock("@/lib/supabase/server", () => ({ default: { rpc } }));
+vi.mock("@/lib/supabase/server", () => ({ default: { rpc, from } }));
 
 import getScheduleList from "@/lib/database/get-schedule-list";
 
@@ -11,6 +15,13 @@ describe("getScheduleList", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getAppConfig.mockResolvedValue({ currentYear: 2026, currentSem: 1 });
+    const builder: Record<string, unknown> = {};
+    for (const method of ["select", "eq", "ilike", "abortSignal"]) {
+      builder[method] = vi.fn(() => builder);
+    }
+    builder.then = (resolve: (value: unknown) => unknown) =>
+      Promise.resolve({ data: [], error: null }).then(resolve);
+    from.mockReturnValue(builder);
   });
 
   it("passes the current term to the RPC and groups by section", async () => {
