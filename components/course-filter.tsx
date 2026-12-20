@@ -12,7 +12,6 @@ import {
     nextFilterState,
     type CourseFilterState,
 } from "@/lib/course-filters"
-import { AssistantAskButton } from "@/components/assistant/assistant-ask-button"
 import { SelectValue, Select, SelectTrigger, SelectContent, SelectGroup, SelectItem } from "@/components/ui/select"
 
 type CourseFilterProps = {
@@ -57,11 +56,6 @@ export default function CourseFilter({ data, ads, listName, trackResults }: Cour
                     scope={trackResults.scope}
                     resultCount={data.length}
                 />
-            ) : null}
-            {trackResults ? (
-                <div className="mb-3 flex justify-end">
-                    <AssistantAskButton label="Ask about these results" labelZh="問這些結果" />
-                </div>
             ) : null}
             <div className="grid grid-cols-2 md:grid-cols-6 my-4 gap-2">
                 {

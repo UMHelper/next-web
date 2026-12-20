@@ -12,7 +12,6 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { CourseAlias } from "@/components/course/course-alias";
 import { CourseJsonLd } from "@/components/seo/course-json-ld";
-import { AssistantHeaderAsk } from "@/components/assistant/assistant-header-ask";
 import { getProfListByCourse } from "@/lib/database/get-prof-info";
 import { getCourseInfo, normalizeLocalCourseInfo } from "@/lib/database/get-course-info";
 
@@ -62,7 +61,6 @@ export default async function CourseHeader({ code }: { code: string }) {
               <div className='text-sm'>{course['offeringProgLevel'] + ' Course, Year ' + parseInt(course['suggestedYearOfStudy'])}</div>
             </div>
             <div className='py-6 flex flex-col items-start gap-4 md:items-end'>
-              <AssistantHeaderAsk />
               <div className='space-y-1 w-full md:text-right'>
                 <div className='flex-row flex space-x-4'>
                   <div>
